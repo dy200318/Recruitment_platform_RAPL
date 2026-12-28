@@ -12,7 +12,7 @@ import {
 } from "./mock";
 
 export const DATA_SOURCE =
-  process.env.NEXT_PUBLIC_DATA_SOURCE ?? process.env.DATA_SOURCE ?? "mock";
+  process.env.NEXT_PUBLIC_DATA_SOURCE ?? "mock";
 
 const staticMockDb = initMockDatabase();
 
