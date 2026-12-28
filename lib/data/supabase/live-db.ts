@@ -607,3 +607,75 @@ export async function createCandidateLive(
 
   return { candidate: cand, application: app };
 }
+
+export async function createJobLive(
+  accessToken: string,
+  input: {
+    agencyId: string;
+    assignedRecruiterId: string | null;
+    clientId?: string;
+    newClient?: {
+      name: string;
+      country: string;
+      sector: string;
+      contactName: string;
+      contactEmail: string;
+    };
+    slug: string;
+    title: string;
+    category: string;
+    location: string;
+    openings: number;
+    compensation: string;
+    summary: string;
+  },
+) {
+  let targetClientId = input.clientId ?? "";
+  if (!targetClientId && input.newClient) {
+    const [createdClient] = await sbPost<DbClient[]>(
+      "clients",
+      {
+        agency_id: input.agencyId,
+        name: input.newClient.name,
+        country: input.newClient.country || "India",
+        sector: input.newClient.sector || "General",
+        contact_name: input.newClient.contactName || input.newClient.name,
+        contact_email:
+          input.newClient.contactEmail || "client@example.demo",
+      },
+      accessToken,
+    );
+    if (!createdClient) {
+      throw new Error("Could not create client record.");
+    }
+    targetClientId = createdClient.id;
+  }
+
+  if (!targetClientId) {
+    throw new Error("Select an existing client or add a new client.");
+  }
+
+  const [createdJob] = await sbPost<DbJob[]>(
+    "jobs",
+    {
+      agency_id: input.agencyId,
+      client_id: targetClientId,
+      assigned_recruiter_id: input.assignedRecruiterId,
+      slug: input.slug,
+      title: input.title,
+      category: input.category || "General",
+      location: input.location || "Remote",
+      openings: Math.max(1, Math.round(input.openings || 1)),
+      status: "open",
+      compensation: input.compensation,
+      summary: input.summary,
+    },
+    accessToken,
+  );
+
+  if (!createdJob) {
+    throw new Error("Job creation failed.");
+  }
+
+  return createdJob;
+}

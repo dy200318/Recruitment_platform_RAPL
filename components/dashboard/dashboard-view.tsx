@@ -8,20 +8,35 @@ import {
   CalendarClock,
   CheckCircle2,
   MapPin,
+  Plus,
   Search,
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useDemoStore } from "@/lib/store/demo-store";
+import { AddJobModal } from "./add-job-modal";
 import { StatCard } from "./stat-card";
 import { StageSummaryBar } from "./stage-summary-bar";
 import { TodayList } from "./today-list";
 
 export function DashboardView() {
-  const { dashboard, db } = useDemoStore();
+  const {
+    dashboard,
+    db,
+    isLiveSupabase,
+    liveStatus,
+    liveRecruiterName,
+  } = useDemoStore();
   const [query, setQuery] = useState("");
+  const [showAddJob, setShowAddJob] = useState(false);
+
+  const canAddJob = !isLiveSupabase || liveStatus === "connected";
+  const firstName = isLiveSupabase
+    ? (liveRecruiterName?.split(/\s+/)[0] ?? "Recruiter")
+    : "Asha";
 
   const filteredJobRows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -45,7 +60,7 @@ export function DashboardView() {
             Recruiter workspace
           </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-            Good morning, Asha
+            Good morning, {firstName}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Track open mandates, stage conversions, interviews, and pending client
@@ -57,13 +72,26 @@ export function DashboardView() {
           <Badge variant="outline" className="whitespace-nowrap py-1 text-xs">
             {db.clients.length} clients • {db.candidates.length} candidates
           </Badge>
-          <Link
-            href="/jobs/job-nursing-de"
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-brand-navy px-4 text-xs font-medium text-white shadow-sm transition-colors hover:bg-brand-navy/90"
-          >
-            Open Nursing board
-            <ArrowUpRight className="h-3.5 w-3.5" />
-          </Link>
+          {canAddJob ? (
+            <Button
+              variant="accent"
+              size="sm"
+              onClick={() => setShowAddJob(true)}
+              className="h-9 whitespace-nowrap"
+            >
+              <Plus className="h-4 w-4" />
+              Add job
+            </Button>
+          ) : null}
+          {db.jobs[0] ? (
+            <Link
+              href={`/jobs/${db.jobs[0].id}`}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md bg-brand-navy px-4 text-xs font-medium text-white shadow-sm transition-colors hover:bg-brand-navy/90"
+            >
+              Open board
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          ) : null}
         </div>
       </div>
 
@@ -123,9 +151,26 @@ export function DashboardView() {
             </CardHeader>
 
             <CardContent className="divide-y divide-border p-0">
-              {filteredJobRows.length === 0 ? (
+              {isLiveSupabase && liveStatus === "unauthenticated" ? (
+                <div className="space-y-2 p-8 text-center">
+                  <p className="text-sm font-medium text-slate-800">
+                    Sign in to load your live mandates from Supabase
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Live jobs, candidates, and shortlists are protected by Row-Level Security.
+                  </p>
+                  <Link
+                    href="/login"
+                    className="mt-2 inline-flex h-9 items-center rounded-md bg-brand-navy px-4 text-xs font-medium text-white hover:bg-brand-navy/90"
+                  >
+                    Sign in →
+                  </Link>
+                </div>
+              ) : filteredJobRows.length === 0 ? (
                 <div className="p-8 text-center text-sm text-muted-foreground">
-                  No mandates match &ldquo;{query}&rdquo;.
+                  {query.trim()
+                    ? `No mandates match "${query}".`
+                    : "No open jobs yet. Click Add job above to create your first mandate."}
                 </div>
               ) : (
                 filteredJobRows.map(
@@ -193,6 +238,10 @@ export function DashboardView() {
           />
         </div>
       </div>
+
+      {showAddJob ? (
+        <AddJobModal onClose={() => setShowAddJob(false)} />
+      ) : null}
     </div>
   );
 }

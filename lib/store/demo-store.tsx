@@ -30,6 +30,7 @@ import {
   addNoteLive,
   confirmResumeLive,
   createCandidateLive,
+  createJobLive,
   createShortlistLive,
   fetchLiveDatabase,
   markAllNotificationsReadLive,
@@ -84,11 +85,29 @@ export interface CreateCandidateInput {
   skills: string[];
 }
 
+export interface CreateJobInput {
+  title: string;
+  clientId?: string;
+  newClient?: {
+    name: string;
+    country: string;
+    sector: string;
+    contactName: string;
+    contactEmail: string;
+  };
+  category: string;
+  location: string;
+  openings: number;
+  compensation: string;
+  summary: string;
+}
+
 interface DemoStoreValue {
   db: MockDatabase;
   isLiveSupabase: boolean;
   liveStatus: LiveModeStatus;
   liveUserEmail: string | null;
+  liveRecruiterName: string | null;
   liveError: string | null;
   refreshLiveData: () => Promise<void>;
   signOutLive: () => void;
@@ -109,6 +128,9 @@ interface DemoStoreValue {
   createCandidate: (
     input: CreateCandidateInput,
   ) => Promise<{ ok: boolean; error?: string }>;
+  createJob: (
+    input: CreateJobInput,
+  ) => Promise<{ ok: boolean; error?: string; slug?: string }>;
   createShortlist: (jobId: string, applicationIds: string[]) => Shortlist;
   submitShortlistDecisions: (
     token: string,
@@ -385,6 +407,94 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [isLiveSupabase, liveMeta, pushToast, refreshLiveData],
+  );
+
+  const createJob = useCallback(
+    async (
+      input: CreateJobInput,
+    ): Promise<{ ok: boolean; error?: string; slug?: string }> => {
+      const slugBase = input.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 36);
+      const slug = `job-${slugBase || "role"}-${Math.random().toString(36).slice(2, 6)}`;
+
+      if (!isLiveSupabase) {
+        let clientId = input.clientId ?? "";
+        const nextClients = [...db.clients];
+        if (!clientId && input.newClient) {
+          clientId = `cl-${Date.now()}`;
+          nextClients.push({
+            id: clientId,
+            name: input.newClient.name.trim(),
+            country: input.newClient.country.trim() || "India",
+            sector: input.newClient.sector.trim() || "General",
+            contactName:
+              input.newClient.contactName.trim() || input.newClient.name.trim(),
+            contactEmail:
+              input.newClient.contactEmail.trim() || "client@example.demo",
+          });
+        }
+        const newJob = {
+          id: slug,
+          clientId: clientId || nextClients[0]?.id || "cl-1",
+          title: input.title.trim(),
+          category: input.category.trim() || "General",
+          location: input.location.trim() || "Remote",
+          openings: Math.max(1, Math.round(input.openings || 1)),
+          status: "open" as const,
+          assignedRecruiterId: activeRecruiterId,
+          createdAt: new Date().toISOString(),
+          summary: input.summary.trim(),
+          compensation: input.compensation.trim(),
+        };
+        setDb((prev) => ({
+          ...prev,
+          clients: nextClients,
+          jobs: [newJob, ...prev.jobs],
+        }));
+        pushToast({
+          title: "Job added (in memory)",
+          description: `${newJob.title} added to Active mandates.`,
+          variant: "success",
+        });
+        return { ok: true, slug };
+      }
+
+      const token = getAccessToken();
+      if (!token || !liveMeta?.agencyId) {
+        return { ok: false, error: "Sign in as a recruiter first." };
+      }
+
+      try {
+        await createJobLive(token, {
+          agencyId: liveMeta.agencyId,
+          assignedRecruiterId: liveMeta.currentRecruiterId,
+          clientId: input.clientId,
+          newClient: input.newClient,
+          slug,
+          title: input.title.trim(),
+          category: input.category.trim(),
+          location: input.location.trim(),
+          openings: input.openings,
+          compensation: input.compensation.trim(),
+          summary: input.summary.trim(),
+        });
+        await refreshLiveData();
+        pushToast({
+          title: "Job saved to Supabase",
+          description: `${input.title.trim()} is now live.`,
+          variant: "success",
+        });
+        return { ok: true, slug };
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : "Could not create job.";
+        return { ok: false, error: msg };
+      }
+    },
+    [isLiveSupabase, liveMeta, db.clients, activeRecruiterId, pushToast, refreshLiveData],
   );
 
   const createShortlist = useCallback(
@@ -743,6 +853,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       isLiveSupabase,
       liveStatus,
       liveUserEmail,
+      liveRecruiterName: liveMeta?.currentRecruiterName ?? null,
       liveError,
       refreshLiveData,
       signOutLive,
@@ -758,6 +869,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       getPipeline,
       moveStage,
       createCandidate,
+      createJob,
       createShortlist,
       submitShortlistDecisions,
       addNote,
@@ -776,6 +888,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       isLiveSupabase,
       liveStatus,
       liveUserEmail,
+      liveMeta?.currentRecruiterName,
       liveError,
       refreshLiveData,
       signOutLive,
@@ -790,6 +903,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       getPipeline,
       moveStage,
       createCandidate,
+      createJob,
       createShortlist,
       submitShortlistDecisions,
       addNote,
