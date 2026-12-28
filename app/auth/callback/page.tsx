@@ -48,7 +48,7 @@ export default function AuthCallbackPage() {
         }
 
         const recruiter = await getRecruiterByAuthToken(accessToken);
-        sessionStorage.setItem(LIVE_TOKEN_KEY, accessToken);
+        localStorage.setItem(LIVE_TOKEN_KEY, accessToken);
         await refreshLiveData();
 
         if (!active) return;

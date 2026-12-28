@@ -193,7 +193,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
 
   const getAccessToken = () =>
     typeof window !== "undefined"
-      ? window.sessionStorage.getItem(LIVE_TOKEN_KEY)
+      ? window.localStorage.getItem(LIVE_TOKEN_KEY)
       : null;
 
   const refreshLiveData = useCallback(async () => {
@@ -225,7 +225,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         err instanceof Error ? err.message : "Failed to load live database.";
       setLiveError(msg);
       if (msg.toLowerCase().includes("session expired")) {
-        window.sessionStorage.removeItem(LIVE_TOKEN_KEY);
+        window.localStorage.removeItem(LIVE_TOKEN_KEY);
         setLiveStatus("unauthenticated");
       } else {
         setLiveStatus("error");
@@ -241,7 +241,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
 
   const signOutLive = useCallback(() => {
     if (typeof window !== "undefined") {
-      window.sessionStorage.removeItem(LIVE_TOKEN_KEY);
+      window.localStorage.removeItem(LIVE_TOKEN_KEY);
     }
     setLiveStatus("unauthenticated");
     setLiveMeta(null);
@@ -250,7 +250,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     setNotifications([]);
     pushToast({
       title: "Signed out",
-      description: "Your Supabase session has been cleared from this tab.",
+      description: "Your Supabase session has been cleared from this browser.",
       variant: "default",
     });
   }, [pushToast]);
