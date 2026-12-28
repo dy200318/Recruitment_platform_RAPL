@@ -130,6 +130,21 @@ export interface Shortlist {
   items: ShortlistItem[];
 }
 
+export interface RecruiterNotification {
+  id: string;
+  kind: "client_decision" | "candidate_update";
+  title: string;
+  description: string;
+  href: string;
+  at: string;
+  read: boolean;
+  decisions?: {
+    candidateName: string;
+    decision: ShortlistDecision;
+    comment?: string;
+  }[];
+}
+
 export interface PipelineCardData {
   application: Application;
   candidate: Candidate;

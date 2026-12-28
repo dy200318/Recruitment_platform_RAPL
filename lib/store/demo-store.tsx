@@ -19,6 +19,7 @@ import type {
   DashboardSummary,
   DemoRole,
   PipelineData,
+  RecruiterNotification,
   Shortlist,
   Stage,
 } from "@/lib/types";
@@ -72,6 +73,9 @@ interface DemoStoreValue {
     > & { fileName?: string },
   ) => void;
   resetDemoData: () => void;
+  notifications: RecruiterNotification[];
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: () => void;
   toasts: ToastMessage[];
   pushToast: (toast: Omit<ToastMessage, "id">) => void;
   dismissToast: (id: string) => void;
@@ -92,6 +96,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     consentGivenAt: null,
   });
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [notifications, setNotifications] = useState<RecruiterNotification[]>([]);
   const activeRecruiterId = db.recruiters[0]?.id ?? "rec-1";
 
   const dismissToast = useCallback((id: string) => {
@@ -172,20 +177,82 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
 
   const submitShortlistDecisions = useCallback(
     (token: string, updates: ShortlistDecisionUpdate[]) => {
-      setDb((prev) => {
-        const shortlist = prev.shortlists.find((s) => s.token === token);
-        const job = shortlist
-          ? prev.jobs.find((j) => j.id === shortlist.jobId)
-          : undefined;
-        const client = job
-          ? prev.clients.find((c) => c.id === job.clientId)
-          : undefined;
-        const clientName = client?.contactName ?? "Client reviewer";
-        return applySubmitShortlistDecisions(prev, token, updates, clientName);
-      });
+      const shortlist = db.shortlists.find((s) => s.token === token);
+      const job = shortlist
+        ? db.jobs.find((j) => j.id === shortlist.jobId)
+        : undefined;
+      const client = job
+        ? db.clients.find((c) => c.id === job.clientId)
+        : undefined;
+      const clientName = client?.contactName ?? "Client reviewer";
+
+      const nextDb = applySubmitShortlistDecisions(db, token, updates, clientName);
+      setDb(nextDb);
+
+      // Build an inline notification summarizing every decided candidate
+      if (shortlist) {
+        const previousMap = new Map(
+          shortlist.items.map((i) => [i.applicationId, i]),
+        );
+        const changedDecisions = updates
+          .filter((u) => {
+            if (u.decision === "pending") return false;
+            const prev = previousMap.get(u.applicationId);
+            if (!prev) return true;
+            return (
+              prev.decision !== u.decision ||
+              prev.comment.trim() !== u.comment.trim()
+            );
+          })
+          .map((u) => {
+            const app = db.applications.find((a) => a.id === u.applicationId);
+            const candidate = app
+              ? db.candidates.find((c) => c.id === app.candidateId)
+              : undefined;
+            return {
+              candidateName: candidate?.fullName ?? "Candidate",
+              decision: u.decision,
+              comment: u.comment.trim() || undefined,
+            };
+          });
+
+        if (changedDecisions.length > 0) {
+          const accepted = changedDecisions.filter(
+            (d) => d.decision === "accepted",
+          ).length;
+          const rejected = changedDecisions.filter(
+            (d) => d.decision === "rejected",
+          ).length;
+          const parts: string[] = [];
+          if (accepted > 0) parts.push(`${accepted} accepted`);
+          if (rejected > 0) parts.push(`${rejected} rejected`);
+
+          const notification: RecruiterNotification = {
+            id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            kind: "client_decision",
+            title: `${clientName} submitted shortlist feedback`,
+            description: `${job?.title ?? "Shortlist"} • ${parts.join(" • ")}`,
+            href: job ? `/jobs/${job.id}` : "/dashboard",
+            at: new Date().toISOString(),
+            read: false,
+            decisions: changedDecisions,
+          };
+          setNotifications((prev) => [notification, ...prev]);
+        }
+      }
     },
-    [],
+    [db],
   );
+
+  const markNotificationRead = useCallback((id: string) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, read: true } : n)),
+    );
+  }, []);
+
+  const markAllNotificationsRead = useCallback(() => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  }, []);
 
   const addNote = useCallback(
     (applicationId: string, body: string) => {
@@ -260,6 +327,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   const resetDemoData = useCallback(() => {
     setDb(initMockDatabase());
     setActiveShortlistToken("demo-shortlist-01");
+    setNotifications([]);
     setPortalSession({
       signedIn: false,
       candidateId: "cand-01",
@@ -295,6 +363,9 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       confirmCandidateResume,
       updateCandidateProfile,
       resetDemoData,
+      notifications,
+      markNotificationRead,
+      markAllNotificationsRead,
       toasts,
       pushToast,
       dismissToast,
@@ -317,6 +388,9 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       confirmCandidateResume,
       updateCandidateProfile,
       resetDemoData,
+      notifications,
+      markNotificationRead,
+      markAllNotificationsRead,
       toasts,
       pushToast,
       dismissToast,

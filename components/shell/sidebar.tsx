@@ -21,40 +21,47 @@ interface SidebarProps {
 
 export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
-  const { db, resetDemoData } = useDemoStore();
+  const { db, role, resetDemoData } = useDemoStore();
 
-  const navItems = [
+  const allNavItems = [
     {
       label: "Dashboard",
       href: "/dashboard",
       icon: LayoutDashboard,
       match: pathname === "/" || pathname.startsWith("/dashboard"),
+      roles: ["recruiter"],
     },
     {
       label: "Nursing Pipeline",
       href: "/jobs/job-nursing-de",
       icon: Briefcase,
       match: pathname.startsWith("/jobs"),
+      roles: ["recruiter"],
     },
     {
       label: "Sample Candidate",
       href: "/candidates/cand-01",
       icon: UserCheck,
       match: pathname.startsWith("/candidates"),
+      roles: ["recruiter"],
     },
     {
       label: "Client Shortlist",
       href: "/s/demo-shortlist-01",
       icon: Share2,
       match: pathname.startsWith("/s/"),
+      roles: ["recruiter", "client"],
     },
     {
       label: "Candidate Portal",
       href: "/portal",
       icon: UserRound,
       match: pathname.startsWith("/portal"),
+      roles: ["recruiter", "candidate"],
     },
   ];
+
+  const navItems = allNavItems.filter((item) => item.roles.includes(role));
 
   const content = (
     <div className="flex h-full flex-col bg-brand-navy text-slate-100">
@@ -110,35 +117,52 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
           })}
         </nav>
 
-        <div className="mt-6">
-          <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Open Mandates ({db.jobs.length})
-          </p>
-          <div className="space-y-0.5">
-            {db.jobs.map((job) => {
-              const active = pathname === `/jobs/${job.id}` || pathname === `/jobs/${job.id}/`;
-              const appCount = db.applications.filter((a) => a.jobId === job.id).length;
-              return (
-                <Link
-                  key={job.id}
-                  href={`/jobs/${job.id}`}
-                  onClick={onClose}
-                  className={cn(
-                    "flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-xs transition-colors",
-                    active
-                      ? "bg-brand-teal/90 font-medium text-white"
-                      : "text-slate-300 hover:bg-white/10 hover:text-white",
-                  )}
-                >
-                  <span className="truncate">{job.title}</span>
-                  <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium">
-                    {appCount}
-                  </span>
-                </Link>
-              );
-            })}
+        {role === "recruiter" ? (
+          <div className="mt-6">
+            <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Open Mandates ({db.jobs.length})
+            </p>
+            <div className="space-y-0.5">
+              {db.jobs.map((job) => {
+                const active =
+                  pathname === `/jobs/${job.id}` ||
+                  pathname === `/jobs/${job.id}/`;
+                const appCount = db.applications.filter(
+                  (a) => a.jobId === job.id,
+                ).length;
+                return (
+                  <Link
+                    key={job.id}
+                    href={`/jobs/${job.id}`}
+                    onClick={onClose}
+                    className={cn(
+                      "flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-xs transition-colors",
+                      active
+                        ? "bg-brand-teal/90 font-medium text-white"
+                        : "text-slate-300 hover:bg-white/10 hover:text-white",
+                    )}
+                  >
+                    <span className="truncate">{job.title}</span>
+                    <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium">
+                      {appCount}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="mt-6 rounded-lg border border-white/10 bg-white/5 p-3 text-[11px] leading-relaxed text-slate-300">
+            <p className="font-semibold text-white">
+              {role === "client" ? "Client view" : "Candidate view"}
+            </p>
+            <p className="mt-1 text-slate-400">
+              Internal mandates, pipelines, and recruiter notes are hidden for
+              this role. Use <strong className="text-slate-200">Viewing as</strong>{" "}
+              in the top bar to switch back to Recruiter.
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="border-t border-white/10 p-3">
@@ -154,7 +178,7 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
           Reset sample data
         </button>
         <p className="mt-2 text-center text-[10px] text-slate-400">
-          Stage A • Clickable Demo • Day 1
+          Stage A • Clickable Demo
         </p>
       </div>
     </div>

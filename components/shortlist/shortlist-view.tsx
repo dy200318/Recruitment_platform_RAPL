@@ -42,6 +42,7 @@ interface ShortlistViewProps {
 export function ShortlistView({ routeToken }: ShortlistViewProps) {
   const {
     db,
+    setRole,
     activeShortlistToken,
     setActiveShortlistToken,
     submitShortlistDecisions,
@@ -196,6 +197,7 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link
           href={job ? `/jobs/${job.id}` : "/dashboard"}
+          onClick={() => setRole("recruiter")}
           className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-brand-navy"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
@@ -286,6 +288,7 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
           {job ? (
             <Link
               href={`/jobs/${job.id}`}
+              onClick={() => setRole("recruiter")}
               className="inline-flex h-8 shrink-0 items-center justify-center rounded-md bg-emerald-700 px-3 text-xs font-medium text-white hover:bg-emerald-800"
             >
               See decisions on board →
@@ -541,6 +544,7 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
           {submittedCount > 0 && job ? (
             <Link
               href={`/jobs/${job.id}`}
+              onClick={() => setRole("recruiter")}
               className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
               See on board →

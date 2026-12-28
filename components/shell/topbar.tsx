@@ -1,6 +1,8 @@
 "use client";
 
 import { FlaskConical, Menu } from "lucide-react";
+import { useDemoStore } from "@/lib/store/demo-store";
+import { NotificationsMenu } from "./notifications-menu";
 import { RoleSwitcher } from "./role-switcher";
 
 interface TopBarProps {
@@ -8,6 +10,8 @@ interface TopBarProps {
 }
 
 export function TopBar({ onOpenMenu }: TopBarProps) {
+  const { role } = useDemoStore();
+
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-white/95 backdrop-blur">
       {/* Persistent Stage A demo disclaimer banner on every screen */}
@@ -36,7 +40,10 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
           </div>
         </div>
 
-        <RoleSwitcher />
+        <div className="flex items-center gap-2">
+          {role === "recruiter" ? <NotificationsMenu /> : null}
+          <RoleSwitcher />
+        </div>
       </div>
     </header>
   );
