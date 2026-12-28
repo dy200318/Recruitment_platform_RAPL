@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowRight, CalendarClock, Share2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -8,6 +10,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useDemoStore } from "@/lib/store/demo-store";
 import type { DashboardSummary } from "@/lib/types";
 import { formatDateTime } from "@/lib/utils";
 
@@ -20,6 +23,8 @@ export function TodayList({
   upcomingInterviews,
   pendingShortlists,
 }: TodayListProps) {
+  const { setActiveShortlistToken } = useDemoStore();
+
   return (
     <Card className="h-fit">
       <CardHeader className="border-b border-border pb-4">
@@ -50,7 +55,8 @@ export function TodayList({
               {pendingShortlists.map(({ shortlist, job, client, pendingCount, totalCount }) => (
                 <Link
                   key={shortlist.id}
-                  href={`/s/${shortlist.token}`}
+                  href="/s/demo-shortlist-01"
+                  onClick={() => setActiveShortlistToken(shortlist.token)}
                   className="group block rounded-lg border border-violet-200/80 bg-violet-50/40 p-3 transition-colors hover:border-violet-300 hover:bg-violet-50"
                 >
                   <div className="flex items-start justify-between gap-2">

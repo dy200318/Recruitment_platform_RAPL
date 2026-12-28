@@ -25,6 +25,7 @@
   - Screen 5 (`/portal`): mobile-first candidate portal with mocked Google/email sign-in, mandatory `consent-v1.0` checkbox, PDF/DOCX ≤ 5 MB upload validation, simulated parse & editable profile review, live synced application progress stepper
   - Mobile polish on role switcher & responsive drawer/board layouts
   - 10-minute demo script written (`demo-script.md`)
-- **Blocked:** None locally. `pnpm test` (10/10 passed) and `pnpm run build` (42/42 static pages exported to `./out`, zero TS/lint errors) both passed. Ready to deploy `./out` to Render Static Site (or Cloudflare Pages) once connected to GitHub.
+- **Blocked:** None. `pnpm test` (10/10 passed), `pnpm exec tsc --noEmit` (0 errors), and `pnpm run build` (42/42 static pages exported to `./out`, zero TS/lint errors) all passed.
+- **Deployed:** Pushed to GitHub (`dy200318/Recruitment_platform_RAPL`, branch `main`) and live on Render Static Site: https://right-advisors-demo.onrender.com/
 - **Confirmed Policy Decision (Prototype):** **Option A** — keep one-step rollback across `Sourced ↔ Screened ↔ Submitted ↔ Client shortlisted ↔ Interview` for fixing daily mistakes; keep **`Offer`** forward/exit-only (`Joined`, `Rejected`, `Withdrawn`) and **`Joined`** terminal. (Already implemented in `lib/rules/stages.ts`.)
 - **Tomorrow (Day 3):** Discussion meeting using `demo-script.md` and Section 12.2 decision checklist; capture signed-off scope sheet.

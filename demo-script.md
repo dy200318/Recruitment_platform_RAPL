@@ -21,9 +21,9 @@
 4. Point out the **WhatsApp**, **Email**, and **Download CV** buttons. Close the drawer.
 
 ## 4. Client Shortlist Link (2 min)
-1. Click **Share shortlist** → tick 2–3 cards → **Create shortlist**, OR open **Pending shortlist** (`/s/demo-shortlist-01`) and switch the top-right role switcher to **Client**.
+1. Click **Submit for client review** → tick 2–3 **Screened / Submitted** cards → **Send client link**, OR open **Pending shortlist** (`/s/demo-shortlist-01`) and switch the top-right role switcher to **Client**.
 2. Emphasize: *"No client login required. Notice the privacy filter — phone numbers, personal emails, and internal recruiter notes are hidden."*
-3. Mark **Meera Krishnan → Accept** (add comment: `"Strong ICU profile"`), **Deepak Mathew → Reject** (add comment: `"Need 5+ yrs trauma"`), then click **Submit decisions**.
+3. Mark **Meera Krishnan → Accept** (add comment: `"Strong ICU profile"`), **Deepak Mathew → Reject** (add comment: `"Prioritizing ICU ventilator experience first"`), then click **Submit decisions**.
 4. Click **See decisions on board →** and show the **Client: accepted** / **Client: rejected** badges directly on the recruiter board!
 
 ## 5. Candidate Portal — Mobile-First (2 min)
