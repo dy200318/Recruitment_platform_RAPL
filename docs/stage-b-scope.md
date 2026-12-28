@@ -1,6 +1,6 @@
-# Stage B Scope Sheet & Day 3 Decision Checklist
+# Stage B Scope Sheet & Sign-Off Status
 
-> **Purpose:** Capture sign-off decisions from the Day 3 meeting before real candidate resumes or personal data enter the platform in Stage B (Supabase backend).
+> **Status:** Approved to proceed directly into Stage B without a separate Day 3 meeting (confirmed 28 Dec 2026). Pipeline stages remain alterable via the flexible `pipeline_stages` table. No real candidate resumes or personal data enter the platform until live Supabase RLS tests pass.
 
 ## Current Decisions (Pre-Filled from Stage A Demo)
 

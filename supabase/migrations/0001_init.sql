@@ -22,6 +22,7 @@ create extension if not exists "pgcrypto";
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   new.updated_at = now();
@@ -32,6 +33,7 @@ $$;
 create or replace function public.prevent_mutation()
 returns trigger
 language plpgsql
+set search_path = public
 as $$
 begin
   raise exception 'Table % is append-only and cannot be modified or deleted', tg_table_name;
@@ -106,7 +108,7 @@ set search_path = public
 as $$
   select r.*
   from public.recruiters r
-  where r.auth_user_id = auth.uid()
+  where r.auth_user_id = (select auth.uid())
     and r.active = true
   limit 1;
 $$;
@@ -120,10 +122,16 @@ set search_path = public
 as $$
   select r.agency_id
   from public.recruiters r
-  where r.auth_user_id = auth.uid()
+  where r.auth_user_id = (select auth.uid())
     and r.active = true
   limit 1;
 $$;
+
+revoke all on function public.current_recruiter() from public, anon;
+grant execute on function public.current_recruiter() to authenticated;
+
+revoke all on function public.current_agency_id() from public, anon;
+grant execute on function public.current_agency_id() to authenticated;
 
 -- -----------------------------------------------------------------------------
 -- 4. Clients & Jobs
@@ -358,145 +366,167 @@ alter table public.notifications enable row level security;
 -- Public read on stage metadata (no personal data)
 create policy "pipeline_stages_read_all"
   on public.pipeline_stages for select
+  to anon, authenticated
   using (true);
 
 -- Agencies & recruiters (same-agency recruiters only)
 create policy "agencies_recruiter_read"
   on public.agencies for select
-  using (id = public.current_agency_id());
+  to authenticated
+  using (id = (select public.current_agency_id()));
 
 create policy "recruiters_same_agency_read"
   on public.recruiters for select
-  using (agency_id = public.current_agency_id());
+  to authenticated
+  using (agency_id = (select public.current_agency_id()));
 
 -- Clients & jobs (recruiter-only direct table access)
 create policy "clients_same_agency_all"
   on public.clients for all
-  using (agency_id = public.current_agency_id())
-  with check (agency_id = public.current_agency_id());
+  to authenticated
+  using (agency_id = (select public.current_agency_id()))
+  with check (agency_id = (select public.current_agency_id()));
 
 create policy "jobs_same_agency_all"
   on public.jobs for all
-  using (agency_id = public.current_agency_id())
-  with check (agency_id = public.current_agency_id());
+  to authenticated
+  using (agency_id = (select public.current_agency_id()))
+  with check (agency_id = (select public.current_agency_id()));
 
 -- Candidates: recruiters manage same-agency; candidate reads/updates only self
 create policy "candidates_recruiter_all"
   on public.candidates for all
-  using (agency_id = public.current_agency_id())
-  with check (agency_id = public.current_agency_id());
+  to authenticated
+  using (agency_id = (select public.current_agency_id()))
+  with check (agency_id = (select public.current_agency_id()));
 
 create policy "candidates_self_read"
   on public.candidates for select
-  using (auth_user_id = auth.uid());
+  to authenticated
+  using (auth_user_id = (select auth.uid()));
 
 create policy "candidates_self_update"
   on public.candidates for update
-  using (auth_user_id = auth.uid())
-  with check (auth_user_id = auth.uid());
+  to authenticated
+  using (auth_user_id = (select auth.uid()))
+  with check (auth_user_id = (select auth.uid()));
 
 -- Parsed resumes: recruiters + owning candidate only
 create policy "parsed_resumes_recruiter_all"
   on public.parsed_resumes for all
-  using (agency_id = public.current_agency_id())
-  with check (agency_id = public.current_agency_id());
+  to authenticated
+  using (agency_id = (select public.current_agency_id()))
+  with check (agency_id = (select public.current_agency_id()));
 
 create policy "parsed_resumes_self_read"
   on public.parsed_resumes for select
+  to authenticated
   using (
     exists (
       select 1 from public.candidates c
-      where c.id = candidate_id and c.auth_user_id = auth.uid()
+      where c.id = candidate_id and c.auth_user_id = (select auth.uid())
     )
   );
 
 create policy "parsed_resumes_self_insert"
   on public.parsed_resumes for insert
+  to authenticated
   with check (
     exists (
       select 1 from public.candidates c
-      where c.id = candidate_id and c.auth_user_id = auth.uid()
+      where c.id = candidate_id and c.auth_user_id = (select auth.uid())
     )
   );
 
 -- Consent records: append-only; recruiters read same agency; candidate inserts/reads own
 create policy "consent_recruiter_read"
   on public.consent_records for select
-  using (agency_id = public.current_agency_id());
+  to authenticated
+  using (agency_id = (select public.current_agency_id()));
 
 create policy "consent_self_read"
   on public.consent_records for select
+  to authenticated
   using (
     exists (
       select 1 from public.candidates c
-      where c.id = candidate_id and c.auth_user_id = auth.uid()
+      where c.id = candidate_id and c.auth_user_id = (select auth.uid())
     )
   );
 
 create policy "consent_self_insert"
   on public.consent_records for insert
+  to authenticated
   with check (
     exists (
       select 1 from public.candidates c
-      where c.id = candidate_id and c.auth_user_id = auth.uid()
+      where c.id = candidate_id and c.auth_user_id = (select auth.uid())
     )
   );
 
 -- Applications: recruiters full agency access; candidate read-only own applications
 create policy "applications_recruiter_all"
   on public.applications for all
-  using (agency_id = public.current_agency_id())
-  with check (agency_id = public.current_agency_id());
+  to authenticated
+  using (agency_id = (select public.current_agency_id()))
+  with check (agency_id = (select public.current_agency_id()));
 
 create policy "applications_self_read"
   on public.applications for select
+  to authenticated
   using (
     exists (
       select 1 from public.candidates c
-      where c.id = candidate_id and c.auth_user_id = auth.uid()
+      where c.id = candidate_id and c.auth_user_id = (select auth.uid())
     )
   );
 
 -- Stage history & private notes: recruiter-only (never exposed to candidates or clients)
 create policy "stage_history_recruiter_read"
   on public.stage_history for select
-  using (agency_id = public.current_agency_id());
+  to authenticated
+  using (agency_id = (select public.current_agency_id()));
 
 create policy "stage_history_recruiter_insert"
   on public.stage_history for insert
-  with check (agency_id = public.current_agency_id());
+  to authenticated
+  with check (agency_id = (select public.current_agency_id()));
 
 create policy "notes_recruiter_all"
   on public.notes for all
-  using (agency_id = public.current_agency_id())
-  with check (agency_id = public.current_agency_id());
+  to authenticated
+  using (agency_id = (select public.current_agency_id()))
+  with check (agency_id = (select public.current_agency_id()));
 
 -- Shortlists: direct table access is recruiter-only (clients MUST go through RPCs)
 create policy "shortlists_recruiter_all"
   on public.shortlists for all
-  using (agency_id = public.current_agency_id())
-  with check (agency_id = public.current_agency_id());
+  to authenticated
+  using (agency_id = (select public.current_agency_id()))
+  with check (agency_id = (select public.current_agency_id()));
 
 create policy "shortlist_items_recruiter_all"
   on public.shortlist_items for all
+  to authenticated
   using (
     exists (
       select 1 from public.shortlists s
-      where s.id = shortlist_id and s.agency_id = public.current_agency_id()
+      where s.id = shortlist_id and s.agency_id = (select public.current_agency_id())
     )
   )
   with check (
     exists (
       select 1 from public.shortlists s
-      where s.id = shortlist_id and s.agency_id = public.current_agency_id()
+      where s.id = shortlist_id and s.agency_id = (select public.current_agency_id())
     )
   );
 
 -- Notifications: recruiter-only
 create policy "notifications_recruiter_all"
   on public.notifications for all
-  using (agency_id = public.current_agency_id())
-  with check (agency_id = public.current_agency_id());
+  to authenticated
+  using (agency_id = (select public.current_agency_id()))
+  with check (agency_id = (select public.current_agency_id()));
 
 -- -----------------------------------------------------------------------------
 -- 9. Atomic RPCs: Stage Moves (Optimistic Lock) & Privacy-Filtered Shortlists
@@ -799,36 +829,82 @@ on conflict (id) do nothing;
 
 create policy "resumes_recruiter_read"
   on storage.objects for select
+  to authenticated
   using (
     bucket_id = 'resumes'
-    and (storage.foldername(name))[1] = public.current_agency_id()::text
+    and (storage.foldername(name))[1] = (select public.current_agency_id())::text
   );
 
 create policy "resumes_recruiter_upload"
   on storage.objects for insert
+  to authenticated
   with check (
     bucket_id = 'resumes'
-    and (storage.foldername(name))[1] = public.current_agency_id()::text
+    and (storage.foldername(name))[1] = (select public.current_agency_id())::text
+  );
+
+create policy "resumes_recruiter_update"
+  on storage.objects for update
+  to authenticated
+  using (
+    bucket_id = 'resumes'
+    and (storage.foldername(name))[1] = (select public.current_agency_id())::text
+  )
+  with check (
+    bucket_id = 'resumes'
+    and (storage.foldername(name))[1] = (select public.current_agency_id())::text
   );
 
 create policy "resumes_candidate_self_read"
   on storage.objects for select
+  to authenticated
   using (
     bucket_id = 'resumes'
     and exists (
       select 1 from public.candidates c
-      where c.auth_user_id = auth.uid()
+      where c.auth_user_id = (select auth.uid())
         and (storage.foldername(name))[2] = c.id::text
     )
   );
 
 create policy "resumes_candidate_self_upload"
   on storage.objects for insert
+  to authenticated
   with check (
     bucket_id = 'resumes'
     and exists (
       select 1 from public.candidates c
-      where c.auth_user_id = auth.uid()
+      where c.auth_user_id = (select auth.uid())
         and (storage.foldername(name))[2] = c.id::text
     )
   );
+
+create policy "resumes_candidate_self_update"
+  on storage.objects for update
+  to authenticated
+  using (
+    bucket_id = 'resumes'
+    and exists (
+      select 1 from public.candidates c
+      where c.auth_user_id = (select auth.uid())
+        and (storage.foldername(name))[2] = c.id::text
+    )
+  )
+  with check (
+    bucket_id = 'resumes'
+    and exists (
+      select 1 from public.candidates c
+      where c.auth_user_id = (select auth.uid())
+        and (storage.foldername(name))[2] = c.id::text
+    )
+  );
+
+-- Explicit Data API grants (defense in depth when auto-expose is disabled)
+grant select on public.pipeline_stages to anon, authenticated;
+grant select on public.agencies, public.recruiters to authenticated;
+grant select, insert, update, delete on
+  public.clients, public.jobs, public.candidates, public.parsed_resumes,
+  public.applications, public.notes, public.shortlists, public.shortlist_items,
+  public.notifications
+to authenticated;
+grant select, insert on public.consent_records, public.stage_history to authenticated;

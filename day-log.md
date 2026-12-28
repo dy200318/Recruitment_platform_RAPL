@@ -42,3 +42,17 @@
   - Added Stage B adapter `lib/data/supabase/env.ts` & `lib/data/supabase/index.ts` (zero extra deps; feature-flagged behind `DATA_SOURCE=supabase`)
   - Added `tests/stage-b-rules.test.ts` covering privacy projection, upload validation, consent checks, Supabase env check, and IST date formatting
 - **Next:** Sign off scope sheet, provision live Supabase project, apply `0001_init.sql` + `seed.sql`, and run live RLS isolation tests before uploading any real candidate data.
+
+## Days 6–8 Advance Work — Stage B Backend Services & RLS Verification Kit
+**Done when:** Auth, email, resume parser, server handlers, activation guide, and SQL RLS checklist are in place with zero regressions to Stage A static export.
+
+- **Done:**
+  - Marked `docs/stage-b-scope.md` approved to proceed without a meeting (28 Dec 2026) and documented full Stage B env vars in `.env.example`
+  - Added `lib/data/supabase/auth.ts` (Google OAuth URL builder, magic-link OTP sender, user & recruiter lookup)
+  - Added `lib/services/email.ts` (HTML-escaped client shortlist invite & recruiter decision alert builders with safe preview fallback when SMTP is unset)
+  - Added `lib/services/resume-parser.ts` (LLM JSON adapter with strict normalization, offline heuristic fallback, and forced `confirmed: false`)
+  - Added `lib/server/handlers.ts` (stage-move rule guard, consent + path-traversal-safe upload path builder, shortlist decision + email orchestration)
+  - Added `docs/stage-b-activation.md` (Render Web Service activation & adding future stages guide)
+  - Added `supabase/tests/rls_checklist.sql` (live SQL verification for all 14 RLS tables, private bucket, anon blocks, and append-only triggers)
+  - Added `tests/stage-b-services.test.ts`
+- **Next:** Connect a live Supabase project, run `0001_init.sql` + `seed.sql` + `rls_checklist.sql`, configure Auth/SMTP/LLM env vars, and mount thin `app/api/*` wrappers with `DATA_SOURCE=supabase`.
