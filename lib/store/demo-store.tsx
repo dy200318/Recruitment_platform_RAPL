@@ -1,6 +1,14 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { DATA_SOURCE } from "@/lib/data";
 import {
   applyAddNote,
   applyConfirmCandidateResume,
@@ -14,6 +22,20 @@ import {
   type MockDatabase,
   type ShortlistDecisionUpdate,
 } from "@/lib/data/mock";
+import {
+  moveApplicationStageRemote,
+  submitShortlistDecisionsRemote,
+} from "@/lib/data/supabase";
+import {
+  addNoteLive,
+  confirmResumeLive,
+  createCandidateLive,
+  createShortlistLive,
+  fetchLiveDatabase,
+  markAllNotificationsReadLive,
+  markNotificationReadLive,
+  type LiveIdMaps,
+} from "@/lib/data/supabase/live-db";
 import type {
   Candidate,
   DashboardSummary,
@@ -23,6 +45,15 @@ import type {
   Shortlist,
   Stage,
 } from "@/lib/types";
+
+export const LIVE_TOKEN_KEY = "ra_sb_access_token";
+
+export type LiveModeStatus =
+  | "mock"
+  | "unauthenticated"
+  | "loading"
+  | "connected"
+  | "error";
 
 interface ToastMessage {
   id: string;
@@ -40,8 +71,27 @@ interface PortalSession {
   consentGivenAt: string | null;
 }
 
+export interface CreateCandidateInput {
+  jobId: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  city: string;
+  currentTitle: string;
+  expMonths: number;
+  noticeDays: number;
+  expectedCtc: string;
+  skills: string[];
+}
+
 interface DemoStoreValue {
   db: MockDatabase;
+  isLiveSupabase: boolean;
+  liveStatus: LiveModeStatus;
+  liveUserEmail: string | null;
+  liveError: string | null;
+  refreshLiveData: () => Promise<void>;
+  signOutLive: () => void;
   role: DemoRole;
   setRole: (role: DemoRole) => void;
   activeRecruiterId: string;
@@ -56,6 +106,9 @@ interface DemoStoreValue {
     applicationId: string,
     toStage: Stage,
   ) => { ok: boolean; error?: string };
+  createCandidate: (
+    input: CreateCandidateInput,
+  ) => Promise<{ ok: boolean; error?: string }>;
   createShortlist: (jobId: string, applicationIds: string[]) => Shortlist;
   submitShortlistDecisions: (
     token: string,
@@ -81,12 +134,33 @@ interface DemoStoreValue {
   dismissToast: (id: string) => void;
 }
 
+const EMPTY_DB: MockDatabase = {
+  recruiters: [],
+  clients: [],
+  jobs: [],
+  candidates: [],
+  applications: [],
+  shortlists: [],
+};
+
 const DemoStoreContext = createContext<DemoStoreValue | null>(null);
 
 export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
-  const [db, setDb] = useState<MockDatabase>(() => initMockDatabase());
+  const isLiveSupabase = DATA_SOURCE === "supabase";
+
+  const [db, setDb] = useState<MockDatabase>(() =>
+    isLiveSupabase ? EMPTY_DB : initMockDatabase(),
+  );
+  const [liveStatus, setLiveStatus] = useState<LiveModeStatus>(
+    isLiveSupabase ? "loading" : "mock",
+  );
+  const [liveMeta, setLiveMeta] = useState<LiveIdMaps | null>(null);
+  const [liveUserEmail, setLiveUserEmail] = useState<string | null>(null);
+  const [liveError, setLiveError] = useState<string | null>(null);
+
   const [role, setRoleState] = useState<DemoRole>("recruiter");
-  const [activeShortlistToken, setActiveShortlistToken] = useState("demo-shortlist-01");
+  const [activeShortlistToken, setActiveShortlistToken] =
+    useState("demo-shortlist-01");
   const [portalSession, setPortalSession] = useState<PortalSession>({
     signedIn: false,
     candidateId: "cand-01",
@@ -96,8 +170,12 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     consentGivenAt: null,
   });
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [notifications, setNotifications] = useState<RecruiterNotification[]>([]);
-  const activeRecruiterId = db.recruiters[0]?.id ?? "rec-1";
+  const [notifications, setNotifications] = useState<RecruiterNotification[]>(
+    [],
+  );
+
+  const activeRecruiterId =
+    liveMeta?.currentRecruiterId ?? db.recruiters[0]?.id ?? "rec-1";
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -113,22 +191,90 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     }, durationMs);
   }, []);
 
+  const getAccessToken = () =>
+    typeof window !== "undefined"
+      ? window.sessionStorage.getItem(LIVE_TOKEN_KEY)
+      : null;
+
+  const refreshLiveData = useCallback(async () => {
+    if (!isLiveSupabase) return;
+    const token = getAccessToken();
+    if (!token) {
+      setLiveStatus("unauthenticated");
+      setLiveMeta(null);
+      setLiveUserEmail(null);
+      setDb(EMPTY_DB);
+      setNotifications([]);
+      return;
+    }
+
+    setLiveStatus("loading");
+    setLiveError(null);
+    try {
+      const loaded = await fetchLiveDatabase(token);
+      setDb(loaded.db);
+      setNotifications(loaded.notifications);
+      setLiveMeta(loaded.meta);
+      setLiveUserEmail(loaded.userEmail);
+      if (loaded.db.shortlists[0]?.token) {
+        setActiveShortlistToken(loaded.db.shortlists[0].token);
+      }
+      setLiveStatus("connected");
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to load live database.";
+      setLiveError(msg);
+      if (msg.toLowerCase().includes("session expired")) {
+        window.sessionStorage.removeItem(LIVE_TOKEN_KEY);
+        setLiveStatus("unauthenticated");
+      } else {
+        setLiveStatus("error");
+      }
+    }
+  }, [isLiveSupabase]);
+
+  useEffect(() => {
+    if (isLiveSupabase) {
+      void refreshLiveData();
+    }
+  }, [isLiveSupabase, refreshLiveData]);
+
+  const signOutLive = useCallback(() => {
+    if (typeof window !== "undefined") {
+      window.sessionStorage.removeItem(LIVE_TOKEN_KEY);
+    }
+    setLiveStatus("unauthenticated");
+    setLiveMeta(null);
+    setLiveUserEmail(null);
+    setDb(EMPTY_DB);
+    setNotifications([]);
+    pushToast({
+      title: "Signed out",
+      description: "Your Supabase session has been cleared from this tab.",
+      variant: "default",
+    });
+  }, [pushToast]);
+
   const setRole = useCallback(
     (nextRole: DemoRole) => {
       setRoleState(nextRole);
       const label =
         nextRole === "recruiter"
-          ? "Recruiter (Asha Nair)"
+          ? isLiveSupabase
+            ? `Recruiter (${liveMeta?.currentRecruiterName ?? "Live"})`
+            : "Recruiter (Asha Nair)"
           : nextRole === "client"
-            ? "Client (Dr. Katrin Weber)"
+            ? "Client view"
             : "Candidate (Portal view)";
       pushToast({
         title: `Viewing as ${label}`,
-        description: "Demo role switcher — no login required in Stage A.",
+        description: isLiveSupabase
+          ? "Live preview switcher."
+          : "Demo role switcher — no login required in Stage A.",
         variant: "default",
       });
     },
-    [pushToast],
+    [pushToast, isLiveSupabase, liveMeta?.currentRecruiterName],
   );
 
   const dashboard = useMemo(() => computeDashboardSummary(db), [db]);
@@ -140,21 +286,111 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
 
   const moveStage = useCallback(
     (applicationId: string, toStage: Stage) => {
+      const app = db.applications.find((a) => a.id === applicationId);
       const actor =
+        liveMeta?.currentRecruiterName ??
         db.recruiters.find((r) => r.id === activeRecruiterId)?.fullName ??
         "Recruiter";
+
       const result = applyMoveStage(db, applicationId, toStage, actor);
       if (result.ok) {
         setDb(result.db);
+
+        if (isLiveSupabase && app) {
+          const token = getAccessToken();
+          if (token) {
+            void moveApplicationStageRemote({
+              accessToken: token,
+              applicationId,
+              fromStage: app.stage,
+              toStage,
+              expectedVersion: app.version,
+            })
+              .then((res) => {
+                if (!res.ok) {
+                  pushToast({
+                    title: "Sync failed — reloading",
+                    description: res.error,
+                    variant: "error",
+                  });
+                  void refreshLiveData();
+                }
+              })
+              .catch((err) => {
+                pushToast({
+                  title: "Database update failed — reloading",
+                  description:
+                    err instanceof Error ? err.message : "Could not save move.",
+                  variant: "error",
+                });
+                void refreshLiveData();
+              });
+          }
+        }
       }
       return { ok: result.ok, error: result.error };
     },
-    [db, activeRecruiterId],
+    [
+      db,
+      activeRecruiterId,
+      isLiveSupabase,
+      liveMeta?.currentRecruiterName,
+      pushToast,
+      refreshLiveData,
+    ],
+  );
+
+  const createCandidate = useCallback(
+    async (
+      input: CreateCandidateInput,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!isLiveSupabase) {
+        return {
+          ok: false,
+          error: "Adding live candidates requires DATA_SOURCE=supabase.",
+        };
+      }
+      const token = getAccessToken();
+      const jobUuid = liveMeta?.jobUuidBySlug[input.jobId];
+      if (!token || !liveMeta?.agencyId || !jobUuid) {
+        return { ok: false, error: "Sign in as a recruiter first." };
+      }
+
+      try {
+        await createCandidateLive(token, {
+          agencyId: liveMeta.agencyId,
+          jobUuid,
+          changedBy: liveMeta.currentRecruiterName,
+          fullName: input.fullName.trim(),
+          email: input.email.trim(),
+          phone: input.phone.trim(),
+          city: input.city.trim(),
+          currentTitle: input.currentTitle.trim(),
+          expMonths: Math.max(0, Math.round(input.expMonths)),
+          noticeDays: Math.max(0, Math.round(input.noticeDays)),
+          expectedCtc: input.expectedCtc.trim(),
+          skills: input.skills,
+        });
+        await refreshLiveData();
+        pushToast({
+          title: "Candidate saved to Supabase",
+          description: `${input.fullName.trim()} added to Sourced.`,
+          variant: "success",
+        });
+        return { ok: true };
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : "Could not create candidate.";
+        return { ok: false, error: msg };
+      }
+    },
+    [isLiveSupabase, liveMeta, pushToast, refreshLiveData],
   );
 
   const createShortlist = useCallback(
     (jobId: string, applicationIds: string[]) => {
       const actor =
+        liveMeta?.currentRecruiterName ??
         db.recruiters.find((r) => r.id === activeRecruiterId)?.fullName ??
         "Recruiter";
       const { db: nextDb, shortlist } = applyCreateShortlist(
@@ -165,14 +401,65 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       );
       setDb(nextDb);
       setActiveShortlistToken(shortlist.token);
+
+      if (isLiveSupabase) {
+        const token = getAccessToken();
+        const jobUuid = liveMeta?.jobUuidBySlug[jobId];
+        if (token && liveMeta?.agencyId && jobUuid) {
+          void createShortlistLive(token, {
+            agencyId: liveMeta.agencyId,
+            jobUuid,
+            token: shortlist.token,
+            createdBy: liveMeta.currentRecruiterId,
+            createdByName: actor,
+            applicationIds,
+          })
+            .then(async () => {
+              // Auto-promote any selected screened cards in Postgres too
+              const screenedMoves = db.applications.filter(
+                (a) => applicationIds.includes(a.id) && a.stage === "screened",
+              );
+              for (const app of screenedMoves) {
+                await moveApplicationStageRemote({
+                  accessToken: token,
+                  applicationId: app.id,
+                  fromStage: "screened",
+                  toStage: "submitted",
+                  expectedVersion: app.version,
+                  note: "Included in client shortlist link",
+                });
+              }
+              await refreshLiveData();
+            })
+            .catch((err) => {
+              pushToast({
+                title: "Failed to save shortlist in Supabase",
+                description:
+                  err instanceof Error ? err.message : "Sync failed.",
+                variant: "error",
+              });
+              void refreshLiveData();
+            });
+        }
+      }
+
       pushToast({
-        title: "Shortlist link created (in memory)",
+        title: isLiveSupabase
+          ? "Shortlist saved to Supabase"
+          : "Shortlist link created (in memory)",
         description: `${applicationIds.length} candidate(s) ready for client review.`,
         variant: "success",
       });
       return shortlist;
     },
-    [db, activeRecruiterId, pushToast],
+    [
+      db,
+      activeRecruiterId,
+      isLiveSupabase,
+      liveMeta,
+      pushToast,
+      refreshLiveData,
+    ],
   );
 
   const submitShortlistDecisions = useCallback(
@@ -186,10 +473,40 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         : undefined;
       const clientName = client?.contactName ?? "Client reviewer";
 
-      const nextDb = applySubmitShortlistDecisions(db, token, updates, clientName);
+      const nextDb = applySubmitShortlistDecisions(
+        db,
+        token,
+        updates,
+        clientName,
+      );
       setDb(nextDb);
 
-      // Build an inline notification summarizing every decided candidate
+      if (isLiveSupabase) {
+        const valid = updates
+          .filter(
+            (u): u is ShortlistDecisionUpdate & { decision: "accepted" | "rejected" } =>
+              u.decision === "accepted" || u.decision === "rejected",
+          )
+          .map((u) => ({
+            applicationId: u.applicationId,
+            decision: u.decision,
+            comment: u.comment,
+          }));
+
+        if (valid.length > 0) {
+          void submitShortlistDecisionsRemote(token, valid)
+            .then(() => refreshLiveData())
+            .catch((err) => {
+              pushToast({
+                title: "Failed to submit decisions to Supabase",
+                description:
+                  err instanceof Error ? err.message : "Sync failed.",
+                variant: "error",
+              });
+            });
+        }
+      }
+
       if (shortlist) {
         const previousMap = new Map(
           shortlist.items.map((i) => [i.applicationId, i]),
@@ -241,38 +558,110 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         }
       }
     },
-    [db],
+    [db, isLiveSupabase, pushToast, refreshLiveData],
   );
 
-  const markNotificationRead = useCallback((id: string) => {
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, read: true } : n)),
-    );
-  }, []);
+  const markNotificationRead = useCallback(
+    (id: string) => {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, read: true } : n)),
+      );
+      if (isLiveSupabase) {
+        const token = getAccessToken();
+        if (token) {
+          void markNotificationReadLive(token, id).catch(() => {});
+        }
+      }
+    },
+    [isLiveSupabase],
+  );
 
   const markAllNotificationsRead = useCallback(() => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-  }, []);
+    if (isLiveSupabase && liveMeta?.agencyId) {
+      const token = getAccessToken();
+      if (token) {
+        void markAllNotificationsReadLive(token, liveMeta.agencyId).catch(
+          () => {},
+        );
+      }
+    }
+  }, [isLiveSupabase, liveMeta?.agencyId]);
 
   const addNote = useCallback(
     (applicationId: string, body: string) => {
-      const author = db.recruiters.find((r) => r.id === activeRecruiterId);
-      if (!author || !body.trim()) return;
+      const author = db.recruiters.find((r) => r.id === activeRecruiterId) ?? {
+        id: activeRecruiterId,
+        fullName: liveMeta?.currentRecruiterName ?? "Recruiter",
+        email: liveUserEmail ?? "",
+        role: "recruiter" as const,
+        initials: "RC",
+      };
+      if (!body.trim()) return;
       setDb((prev) => applyAddNote(prev, applicationId, body.trim(), author));
+
+      if (isLiveSupabase && liveMeta?.agencyId) {
+        const token = getAccessToken();
+        if (token) {
+          void addNoteLive(token, {
+            agencyId: liveMeta.agencyId,
+            applicationId,
+            authorId: liveMeta.currentRecruiterId,
+            authorName: author.fullName,
+            body: body.trim(),
+          })
+            .then(() => refreshLiveData())
+            .catch((err) => {
+              pushToast({
+                title: "Note save failed",
+                description:
+                  err instanceof Error ? err.message : "Could not save note.",
+                variant: "error",
+              });
+            });
+        }
+      }
     },
-    [db.recruiters, activeRecruiterId],
+    [
+      db.recruiters,
+      activeRecruiterId,
+      isLiveSupabase,
+      liveMeta,
+      liveUserEmail,
+      pushToast,
+      refreshLiveData,
+    ],
   );
 
   const confirmCandidateResume = useCallback(
     (candidateId: string) => {
       setDb((prev) => applyConfirmCandidateResume(prev, candidateId));
+
+      if (isLiveSupabase) {
+        const token = getAccessToken();
+        const resumeId = liveMeta?.resumeIdByCandidateId[candidateId];
+        if (token && resumeId) {
+          void confirmResumeLive(
+            token,
+            resumeId,
+            liveMeta?.currentRecruiterName ?? "Recruiter",
+          ).catch((err) => {
+            pushToast({
+              title: "Resume confirm sync failed",
+              description: err instanceof Error ? err.message : "Sync failed.",
+              variant: "error",
+            });
+          });
+        }
+      }
+
       pushToast({
         title: "Parsed resume confirmed",
         description: "AI-extracted fields marked verified by recruiter.",
         variant: "success",
       });
     },
-    [pushToast],
+    [isLiveSupabase, liveMeta, pushToast],
   );
 
   const updateCandidateProfile = useCallback(
@@ -288,11 +677,13 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       setDb((prev) => applyUpdateCandidateProfile(prev, candidateId, patch));
       pushToast({
         title: "Profile updated",
-        description: "Saved to in-memory demo store for this session.",
+        description: isLiveSupabase
+          ? "Updated in current session."
+          : "Saved to in-memory demo store for this session.",
         variant: "success",
       });
     },
-    [pushToast],
+    [pushToast, isLiveSupabase],
   );
 
   const signInPortal = useCallback(
@@ -309,7 +700,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
           method === "google"
             ? "Signed in with Google (mocked)"
             : "Magic link verified (mocked)",
-        description: "Consent v1.0 recorded for Meera Krishnan (sample profile).",
+        description:
+          "Consent v1.0 recorded for Meera Krishnan (sample profile).",
         variant: "success",
       });
     },
@@ -325,6 +717,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetDemoData = useCallback(() => {
+    if (isLiveSupabase) return;
     setDb(initMockDatabase());
     setActiveShortlistToken("demo-shortlist-01");
     setNotifications([]);
@@ -338,14 +731,21 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     });
     pushToast({
       title: "Sample data reset",
-      description: "All pipeline moves reverted to the initial 30-candidate snapshot.",
+      description:
+        "All pipeline moves reverted to the initial 30-candidate snapshot.",
       variant: "default",
     });
-  }, [pushToast]);
+  }, [pushToast, isLiveSupabase]);
 
   const value = useMemo<DemoStoreValue>(
     () => ({
       db,
+      isLiveSupabase,
+      liveStatus,
+      liveUserEmail,
+      liveError,
+      refreshLiveData,
+      signOutLive,
       role,
       setRole,
       activeRecruiterId,
@@ -357,6 +757,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       dashboard,
       getPipeline,
       moveStage,
+      createCandidate,
       createShortlist,
       submitShortlistDecisions,
       addNote,
@@ -372,6 +773,12 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     }),
     [
       db,
+      isLiveSupabase,
+      liveStatus,
+      liveUserEmail,
+      liveError,
+      refreshLiveData,
+      signOutLive,
       role,
       setRole,
       activeRecruiterId,
@@ -382,6 +789,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       dashboard,
       getPipeline,
       moveStage,
+      createCandidate,
       createShortlist,
       submitShortlistDecisions,
       addNote,

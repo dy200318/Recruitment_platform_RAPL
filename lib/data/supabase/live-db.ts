@@ -1,0 +1,609 @@
+/**
+ * Stage B live browser/server CRUD adapter against Supabase PostgREST + RPC.
+ * Uses only the public URL + publishable key + user's JWT (never service_role).
+ * Maps Supabase UUID rows cleanly into the app's existing MockDatabase shape.
+ */
+import type {
+  Application,
+  Candidate,
+  Client,
+  Job,
+  NoteEntry,
+  Recruiter,
+  RecruiterNotification,
+  Shortlist,
+  ShortlistDecision,
+  ShortlistItem,
+  Stage,
+  StageHistoryEntry,
+} from "@/lib/types";
+import type { MockDatabase } from "@/lib/data/mock";
+import { getSupabaseConfig } from "./env";
+import { getAuthenticatedUser } from "./auth";
+
+export interface LiveIdMaps {
+  agencyId: string;
+  currentRecruiterId: string | null;
+  currentRecruiterName: string;
+  jobUuidBySlug: Record<string, string>;
+  jobSlugByUuid: Record<string, string>;
+  resumeIdByCandidateId: Record<string, string>;
+}
+
+export interface LiveLoadResult {
+  db: MockDatabase;
+  notifications: RecruiterNotification[];
+  meta: LiveIdMaps;
+  userEmail: string;
+}
+
+function getHeaders(accessToken?: string, extra?: Record<string, string>) {
+  const res = getSupabaseConfig();
+  if (!res.ok) {
+    throw new Error(`Supabase config missing: ${res.missing.join(", ")}`);
+  }
+  return {
+    baseUrl: res.config.url,
+    headers: {
+      "Content-Type": "application/json",
+      apikey: res.config.anonKey,
+      Authorization: `Bearer ${accessToken ?? res.config.anonKey}`,
+      ...extra,
+    },
+  };
+}
+
+async function sbGet<T>(path: string, accessToken: string): Promise<T> {
+  const { baseUrl, headers } = getHeaders(accessToken);
+  const res = await fetch(`${baseUrl}/rest/v1/${path}`, {
+    headers,
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Supabase GET ${path} failed (${res.status}): ${body}`);
+  }
+  return (await res.json()) as T;
+}
+
+async function sbPost<T>(
+  path: string,
+  payload: unknown,
+  accessToken: string,
+  prefer = "return=representation",
+): Promise<T> {
+  const { baseUrl, headers } = getHeaders(accessToken, { Prefer: prefer });
+  const res = await fetch(`${baseUrl}/rest/v1/${path}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Supabase POST ${path} failed (${res.status}): ${body}`);
+  }
+  return (await res.json()) as T;
+}
+
+async function sbPatch<T>(
+  path: string,
+  payload: unknown,
+  accessToken: string,
+  prefer = "return=representation",
+): Promise<T> {
+  const { baseUrl, headers } = getHeaders(accessToken, { Prefer: prefer });
+  const res = await fetch(`${baseUrl}/rest/v1/${path}`, {
+    method: "PATCH",
+    headers,
+    body: JSON.stringify(payload),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Supabase PATCH ${path} failed (${res.status}): ${body}`);
+  }
+  return (await res.json()) as T;
+}
+
+interface DbRecruiter {
+  id: string;
+  agency_id: string;
+  auth_user_id: string | null;
+  full_name: string;
+  email: string;
+  role: "admin" | "lead" | "recruiter";
+  initials: string;
+}
+
+interface DbClient {
+  id: string;
+  name: string;
+  country: string;
+  sector: string;
+  contact_name: string;
+  contact_email: string;
+}
+
+interface DbJob {
+  id: string;
+  client_id: string;
+  assigned_recruiter_id: string | null;
+  slug: string;
+  title: string;
+  category: string;
+  location: string;
+  openings: number;
+  status: "open" | "on_hold" | "closed";
+  created_at: string;
+  summary: string;
+  compensation: string;
+}
+
+interface DbCandidate {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  city: string;
+  current_title: string;
+  exp_months: number;
+  notice_days: number;
+  expected_ctc: string;
+  skills: string[];
+  languages: string[];
+  certifications: string[];
+}
+
+interface DbParsedResume {
+  id: string;
+  candidate_id: string;
+  file_name: string;
+  uploaded_at: string;
+  parse_status: "uploaded" | "parsed" | "failed";
+  summary: string;
+  skills: string[];
+  experience: Candidate["parsedResume"]["experience"];
+  education: Candidate["parsedResume"]["education"];
+  languages: string[];
+  certifications: string[];
+  confirmed: boolean;
+}
+
+interface DbApplication {
+  id: string;
+  job_id: string;
+  candidate_id: string;
+  stage: Stage;
+  stage_entered_at: string;
+  version: number;
+  interview_at: string | null;
+}
+
+interface DbStageHistory {
+  id: string;
+  application_id: string;
+  from_stage: Stage | null;
+  to_stage: Stage;
+  changed_by: string;
+  at: string;
+  note: string | null;
+}
+
+interface DbNote {
+  id: string;
+  application_id: string;
+  body: string;
+  author_id: string | null;
+  author_name: string;
+  at: string;
+}
+
+interface DbShortlist {
+  id: string;
+  token: string;
+  job_id: string;
+  created_by_name: string;
+  created_at: string;
+  expires_at: string;
+}
+
+interface DbShortlistItem {
+  shortlist_id: string;
+  application_id: string;
+  decision: ShortlistDecision;
+  comment: string;
+  decided_at: string | null;
+}
+
+interface DbNotification {
+  id: string;
+  kind: "client_decision" | "candidate_update";
+  title: string;
+  description: string;
+  href: string;
+  decisions: RecruiterNotification["decisions"];
+  read: boolean;
+  created_at: string;
+}
+
+export async function fetchLiveDatabase(
+  accessToken: string,
+): Promise<LiveLoadResult> {
+  const user = await getAuthenticatedUser(accessToken);
+  if (!user) {
+    throw new Error("Session expired. Please sign in again.");
+  }
+
+  const [
+    rawRecruiters,
+    rawClients,
+    rawJobs,
+    rawCandidates,
+    rawResumes,
+    rawApplications,
+    rawHistory,
+    rawNotes,
+    rawShortlists,
+    rawShortlistItems,
+    rawNotifications,
+  ] = await Promise.all([
+    sbGet<DbRecruiter[]>("recruiters?order=created_at.asc", accessToken),
+    sbGet<DbClient[]>("clients?order=created_at.asc", accessToken),
+    sbGet<DbJob[]>("jobs?order=created_at.asc", accessToken),
+    sbGet<DbCandidate[]>("candidates?order=created_at.desc", accessToken),
+    sbGet<DbParsedResume[]>("parsed_resumes?order=uploaded_at.desc", accessToken),
+    sbGet<DbApplication[]>("applications?order=created_at.desc", accessToken),
+    sbGet<DbStageHistory[]>("stage_history?order=at.desc", accessToken),
+    sbGet<DbNote[]>("notes?order=at.desc", accessToken),
+    sbGet<DbShortlist[]>("shortlists?order=created_at.desc", accessToken),
+    sbGet<DbShortlistItem[]>("shortlist_items", accessToken),
+    sbGet<DbNotification[]>(
+      "notifications?order=created_at.desc&limit=30",
+      accessToken,
+    ),
+  ]);
+
+  const currentRec = rawRecruiters.find((r) => r.auth_user_id === user.id);
+  const agencyId = currentRec?.agency_id ?? rawRecruiters[0]?.agency_id ?? "";
+
+  const jobUuidBySlug: Record<string, string> = {};
+  const jobSlugByUuid: Record<string, string> = {};
+  for (const j of rawJobs) {
+    jobUuidBySlug[j.slug] = j.id;
+    jobSlugByUuid[j.id] = j.slug;
+  }
+
+  const recruiters: Recruiter[] = rawRecruiters.map((r) => ({
+    id: r.id,
+    fullName: r.full_name,
+    email: r.email,
+    role: r.role === "admin" ? "lead" : r.role,
+    initials: r.initials,
+  }));
+
+  const clients: Client[] = rawClients.map((c) => ({
+    id: c.id,
+    name: c.name,
+    country: c.country,
+    sector: c.sector,
+    contactName: c.contact_name,
+    contactEmail: c.contact_email,
+  }));
+
+  const jobs: Job[] = rawJobs.map((j) => ({
+    id: j.slug,
+    clientId: j.client_id,
+    title: j.title,
+    category: j.category,
+    location: j.location,
+    openings: j.openings,
+    status: j.status,
+    assignedRecruiterId: j.assigned_recruiter_id ?? recruiters[0]?.id ?? "",
+    createdAt: j.created_at,
+    summary: j.summary,
+    compensation: j.compensation,
+  }));
+
+  const latestResumeByCand = new Map<string, DbParsedResume>();
+  const resumeIdByCandidateId: Record<string, string> = {};
+  for (const pr of rawResumes) {
+    if (!latestResumeByCand.has(pr.candidate_id)) {
+      latestResumeByCand.set(pr.candidate_id, pr);
+      resumeIdByCandidateId[pr.candidate_id] = pr.id;
+    }
+  }
+
+  const candidates: Candidate[] = rawCandidates.map((c) => {
+    const pr = latestResumeByCand.get(c.id);
+    return {
+      id: c.id,
+      fullName: c.full_name,
+      email: c.email,
+      phone: c.phone,
+      city: c.city,
+      currentRole: c.current_title,
+      expMonths: c.exp_months,
+      noticeDays: c.notice_days,
+      expectedCtc: c.expected_ctc,
+      skills: c.skills ?? [],
+      parsedResume: {
+        fileName: pr?.file_name ?? "No resume uploaded",
+        uploadedAt: pr?.uploaded_at ?? new Date().toISOString(),
+        status: pr?.parse_status ?? "uploaded",
+        summary: pr?.summary ?? "Resume not uploaded yet.",
+        skills: pr?.skills ?? c.skills ?? [],
+        experience: Array.isArray(pr?.experience) ? pr.experience : [],
+        education: Array.isArray(pr?.education) ? pr.education : [],
+        languages: pr?.languages ?? c.languages ?? [],
+        certifications: pr?.certifications ?? c.certifications ?? [],
+        confirmed: pr?.confirmed ?? false,
+      },
+    };
+  });
+
+  const historyByApp = new Map<string, StageHistoryEntry[]>();
+  for (const h of rawHistory) {
+    const list = historyByApp.get(h.application_id) ?? [];
+    list.push({
+      id: h.id,
+      applicationId: h.application_id,
+      fromStage: h.from_stage,
+      toStage: h.to_stage,
+      changedBy: h.changed_by,
+      at: h.at,
+      note: h.note ?? undefined,
+    });
+    historyByApp.set(h.application_id, list);
+  }
+
+  const notesByApp = new Map<string, NoteEntry[]>();
+  for (const n of rawNotes) {
+    const list = notesByApp.get(n.application_id) ?? [];
+    list.push({
+      id: n.id,
+      applicationId: n.application_id,
+      body: n.body,
+      authorId: n.author_id ?? "",
+      authorName: n.author_name,
+      at: n.at,
+    });
+    notesByApp.set(n.application_id, list);
+  }
+
+  const applications: Application[] = rawApplications.map((a) => ({
+    id: a.id,
+    jobId: jobSlugByUuid[a.job_id] ?? a.job_id,
+    candidateId: a.candidate_id,
+    stage: a.stage,
+    stageEnteredAt: a.stage_entered_at,
+    version: a.version,
+    interviewAt: a.interview_at ?? undefined,
+    history: historyByApp.get(a.id) ?? [],
+    notes: notesByApp.get(a.id) ?? [],
+  }));
+
+  const itemsByShortlist = new Map<string, ShortlistItem[]>();
+  for (const item of rawShortlistItems) {
+    const list = itemsByShortlist.get(item.shortlist_id) ?? [];
+    list.push({
+      applicationId: item.application_id,
+      decision: item.decision,
+      comment: item.comment,
+      decidedAt: item.decided_at ?? undefined,
+    });
+    itemsByShortlist.set(item.shortlist_id, list);
+  }
+
+  const shortlists: Shortlist[] = rawShortlists.map((s) => ({
+    id: s.id,
+    token: s.token,
+    jobId: jobSlugByUuid[s.job_id] ?? s.job_id,
+    createdBy: s.created_by_name,
+    createdAt: s.created_at,
+    expiresAt: s.expires_at,
+    items: itemsByShortlist.get(s.id) ?? [],
+  }));
+
+  const notifications: RecruiterNotification[] = rawNotifications.map((n) => ({
+    id: n.id,
+    kind: n.kind,
+    title: n.title,
+    description: n.description,
+    href: n.href,
+    at: n.created_at,
+    read: n.read,
+    decisions: Array.isArray(n.decisions) ? n.decisions : undefined,
+  }));
+
+  return {
+    db: { recruiters, clients, jobs, candidates, applications, shortlists },
+    notifications,
+    meta: {
+      agencyId,
+      currentRecruiterId: currentRec?.id ?? null,
+      currentRecruiterName: currentRec?.full_name ?? user.email ?? "Recruiter",
+      jobUuidBySlug,
+      jobSlugByUuid,
+      resumeIdByCandidateId,
+    },
+    userEmail: user.email ?? "",
+  };
+}
+
+export async function addNoteLive(
+  accessToken: string,
+  input: {
+    agencyId: string;
+    applicationId: string;
+    authorId: string | null;
+    authorName: string;
+    body: string;
+  },
+) {
+  return sbPost<DbNote[]>(
+    "notes",
+    {
+      agency_id: input.agencyId,
+      application_id: input.applicationId,
+      author_id: input.authorId,
+      author_name: input.authorName,
+      body: input.body,
+    },
+    accessToken,
+  );
+}
+
+export async function confirmResumeLive(
+  accessToken: string,
+  resumeId: string,
+  confirmedBy: string,
+) {
+  return sbPatch<DbParsedResume[]>(
+    `parsed_resumes?id=eq.${resumeId}`,
+    {
+      confirmed: true,
+      confirmed_by: confirmedBy,
+      confirmed_at: new Date().toISOString(),
+    },
+    accessToken,
+  );
+}
+
+export async function createShortlistLive(
+  accessToken: string,
+  input: {
+    agencyId: string;
+    jobUuid: string;
+    token: string;
+    createdBy: string | null;
+    createdByName: string;
+    applicationIds: string[];
+  },
+) {
+  const [created] = await sbPost<DbShortlist[]>(
+    "shortlists",
+    {
+      agency_id: input.agencyId,
+      job_id: input.jobUuid,
+      token: input.token,
+      created_by: input.createdBy,
+      created_by_name: input.createdByName,
+    },
+    accessToken,
+  );
+
+  if (!created) {
+    throw new Error("Shortlist creation returned empty response.");
+  }
+
+  await sbPost(
+    "shortlist_items",
+    input.applicationIds.map((applicationId) => ({
+      shortlist_id: created.id,
+      application_id: applicationId,
+      decision: "pending",
+      comment: "",
+    })),
+    accessToken,
+    "return=minimal",
+  );
+
+  return created;
+}
+
+export async function markNotificationReadLive(
+  accessToken: string,
+  notificationId: string,
+) {
+  return sbPatch(
+    `notifications?id=eq.${notificationId}`,
+    { read: true },
+    accessToken,
+    "return=minimal",
+  );
+}
+
+export async function markAllNotificationsReadLive(
+  accessToken: string,
+  agencyId: string,
+) {
+  return sbPatch(
+    `notifications?agency_id=eq.${agencyId}&read=eq.false`,
+    { read: true },
+    accessToken,
+    "return=minimal",
+  );
+}
+
+export async function createCandidateLive(
+  accessToken: string,
+  input: {
+    agencyId: string;
+    jobUuid: string;
+    changedBy: string;
+    fullName: string;
+    email: string;
+    phone: string;
+    city: string;
+    currentTitle: string;
+    expMonths: number;
+    noticeDays: number;
+    expectedCtc: string;
+    skills: string[];
+  },
+) {
+  const [cand] = await sbPost<DbCandidate[]>(
+    "candidates",
+    {
+      agency_id: input.agencyId,
+      full_name: input.fullName,
+      email: input.email.toLowerCase(),
+      phone: input.phone,
+      city: input.city,
+      current_title: input.currentTitle,
+      exp_months: input.expMonths,
+      notice_days: input.noticeDays,
+      expected_ctc: input.expectedCtc,
+      skills: input.skills,
+      languages: ["English"],
+      certifications: [],
+    },
+    accessToken,
+  );
+
+  if (!cand) {
+    throw new Error("Candidate creation failed.");
+  }
+
+  const [app] = await sbPost<DbApplication[]>(
+    "applications",
+    {
+      agency_id: input.agencyId,
+      job_id: input.jobUuid,
+      candidate_id: cand.id,
+      stage: "sourced",
+    },
+    accessToken,
+  );
+
+  if (!app) {
+    throw new Error("Application creation failed.");
+  }
+
+  await sbPost(
+    "stage_history",
+    {
+      agency_id: input.agencyId,
+      application_id: app.id,
+      from_stage: null,
+      to_stage: "sourced",
+      changed_by: input.changedBy,
+      note: "Added via live recruiter workspace",
+    },
+    accessToken,
+    "return=minimal",
+  );
+
+  return { candidate: cand, application: app };
+}

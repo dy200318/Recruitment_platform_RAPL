@@ -66,3 +66,8 @@
   - Added `/login` (`components/auth/login-view.tsx`) and `/auth/callback` (`app/auth/callback/page.tsx`) — demo-safe in mock mode, live Google/magic-link Auth in `DATA_SOURCE=supabase`
   - Added typed Stage B API route wrappers in `templates/stage-b-api/` (`applications/move`, `resumes/upload-url`, `shortlists/decisions`) + `scripts/toggle-stage-b-api.mjs` (`pnpm run stage-b:enable` / `stage-b:disable`)
   - Added `render.yaml` Blueprint covering Stage A Static Site & Stage B Web Service cutover
+- **Stage B Live Persistence Complete:**
+  - Live Web Service: `https://recruitment-platform-rapl.onrender.com/` (Auth + Custom SMTP Magic Link verified for `dy3162227@gmail.com`, linked as `admin` in `public.recruiters`)
+  - Fixed Next.js client/server `NEXT_PUBLIC_DATA_SOURCE` hydration mismatch & `getSupabaseConfig` client env inlining
+  - Added `lib/data/supabase/live-db.ts` and wired dual-mode `DemoStore` (`DATA_SOURCE=supabase` reads/writes live Postgres tables & RPCs; `DATA_SOURCE=mock` stays 100% intact)
+  - Added live status banners, Sign in/out/Refresh controls, and `+ Add candidate` modal on live pipeline boards

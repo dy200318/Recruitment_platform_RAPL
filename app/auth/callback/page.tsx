@@ -6,9 +6,11 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { getAuthenticatedUser, getRecruiterByAuthToken } from "@/lib/data/supabase/auth";
+import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
 
 export default function AuthCallbackPage() {
   const router = useRouter();
+  const { refreshLiveData } = useDemoStore();
   const [status, setStatus] = useState<"checking" | "ok" | "error">("checking");
   const [message, setMessage] = useState("Verifying your sign-in session...");
 
@@ -46,7 +48,8 @@ export default function AuthCallbackPage() {
         }
 
         const recruiter = await getRecruiterByAuthToken(accessToken);
-        sessionStorage.setItem("ra_sb_access_token", accessToken);
+        sessionStorage.setItem(LIVE_TOKEN_KEY, accessToken);
+        await refreshLiveData();
 
         if (!active) return;
         setStatus("ok");
@@ -72,7 +75,7 @@ export default function AuthCallbackPage() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [router, refreshLiveData]);
 
   return (
     <div className="mx-auto max-w-md py-12">

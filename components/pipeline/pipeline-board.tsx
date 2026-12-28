@@ -20,12 +20,14 @@ import {
   Check,
   MapPin,
   Share2,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CandidateDrawer } from "@/components/candidate/candidate-drawer";
+import { AddCandidateModal } from "./add-candidate-modal";
 import { ALL_STAGES, STAGE_META } from "@/lib/rules/stages";
 import { useDemoStore } from "@/lib/store/demo-store";
 import type { PipelineCardData, Stage } from "@/lib/types";
@@ -43,6 +45,8 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
     moveStage,
     createShortlist,
     setActiveShortlistToken,
+    isLiveSupabase,
+    liveStatus,
     pushToast,
   } = useDemoStore();
   const pipeline = getPipeline(jobId);
@@ -52,6 +56,7 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [drawerCandidateId, setDrawerCandidateId] = useState<string | null>(null);
+  const [showAddModal, setShowAddModal] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -246,6 +251,16 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
                 Submit for client review
               </Button>
             )}
+            {isLiveSupabase && liveStatus === "connected" ? (
+              <Button
+                variant="accent"
+                size="sm"
+                onClick={() => setShowAddModal(true)}
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                Add candidate
+              </Button>
+            ) : null}
           </div>
         </div>
 
@@ -338,6 +353,13 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
         candidateId={drawerCandidateId}
         onClose={() => setDrawerCandidateId(null)}
       />
+      {showAddModal ? (
+        <AddCandidateModal
+          jobId={job.id}
+          jobTitle={job.title}
+          onClose={() => setShowAddModal(false)}
+        />
+      ) : null}
     </div>
   );
 }
