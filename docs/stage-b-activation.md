@@ -20,13 +20,23 @@ Copy `.env.example` → `.env.local` (or set on Render Web Service):
 - Optional: `SMTP_*` for live emails, `LLM_API_KEY` for AI resume parsing (falls back cleanly to `parseResumeHeuristic()` when unset).
 
 ## 3. Mount Thin API Route Wrappers (Server Mode Only)
-Because `output: "export"` fails on dynamic `app/api/*` routes during Stage A static builds, all logic lives cleanly in [`lib/server/handlers.ts`](../lib/server/handlers.ts). Once switched to a Node web service (`DATA_SOURCE=supabase`), add thin wrappers:
-- `app/api/applications/[id]/move/route.ts` → `handleMoveStage`
-- `app/api/resumes/upload-url/route.ts` → `handleResumeUploadCheck` + signed URL
-- `app/api/shortlists/[token]/decisions/route.ts` → `handleSubmitShortlistDecisions`
+All route wrappers are already written and typechecked in `templates/stage-b-api/`:
+- `applications/move/route.ts` → `handleMoveStage`
+- `resumes/upload-url/route.ts` → `handleResumeUploadCheck` + signed URL
+- `shortlists/decisions/route.ts` → `handleSubmitShortlistDecisions`
+
+Enable them in one command when deploying Stage B (`DATA_SOURCE=supabase`):
+```powershell
+pnpm run stage-b:enable
+```
+To return to Stage A static export (`DATA_SOURCE=mock`):
+```powershell
+pnpm run stage-b:disable
+```
 
 ## 4. Deploy as Render Web Service
-- **Build Command:** `pnpm install && pnpm build`
+See [`render.yaml`](../render.yaml):
+- **Build Command:** `pnpm install && pnpm run stage-b:enable && pnpm build`
 - **Start Command:** `pnpm start`
 - **Env:** `DATA_SOURCE=supabase` (`next.config.ts` automatically turns off `output: "export"`!)
 

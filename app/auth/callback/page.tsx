@@ -1,0 +1,108 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { getAuthenticatedUser, getRecruiterByAuthToken } from "@/lib/data/supabase/auth";
+
+export default function AuthCallbackPage() {
+  const router = useRouter();
+  const [status, setStatus] = useState<"checking" | "ok" | "error">("checking");
+  const [message, setMessage] = useState("Verifying your sign-in session...");
+
+  useEffect(() => {
+    let active = true;
+
+    async function completeAuth() {
+      const hash = window.location.hash.replace(/^#/, "");
+      const hashParams = new URLSearchParams(hash);
+      const queryParams = new URLSearchParams(window.location.search);
+
+      const errorDesc =
+        hashParams.get("error_description") ?? queryParams.get("error_description");
+      if (errorDesc) {
+        if (!active) return;
+        setStatus("error");
+        setMessage(errorDesc);
+        return;
+      }
+
+      const accessToken = hashParams.get("access_token");
+      if (!accessToken) {
+        if (!active) return;
+        setStatus("error");
+        setMessage(
+          "No active session token found in callback URL. Open the sign-in link from your email again.",
+        );
+        return;
+      }
+
+      try {
+        const user = await getAuthenticatedUser(accessToken);
+        if (!user) {
+          throw new Error("Could not verify your Supabase Auth session.");
+        }
+
+        const recruiter = await getRecruiterByAuthToken(accessToken);
+        sessionStorage.setItem("ra_sb_access_token", accessToken);
+
+        if (!active) return;
+        setStatus("ok");
+        setMessage(
+          recruiter
+            ? `Welcome back, ${recruiter.fullName}. Opening recruiter dashboard...`
+            : "Signed in! Opening candidate portal...",
+        );
+
+        window.setTimeout(() => {
+          router.replace(recruiter ? "/dashboard/" : "/portal/");
+        }, 700);
+      } catch (err) {
+        if (!active) return;
+        setStatus("error");
+        setMessage(
+          err instanceof Error ? err.message : "Authentication verification failed.",
+        );
+      }
+    }
+
+    completeAuth();
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  return (
+    <div className="mx-auto max-w-md py-12">
+      <Card>
+        <CardContent className="flex flex-col items-center gap-3 p-8 text-center">
+          {status === "checking" ? (
+            <Loader2 className="h-8 w-8 animate-spin text-brand-teal" />
+          ) : status === "ok" ? (
+            <CheckCircle2 className="h-8 w-8 text-emerald-600" />
+          ) : (
+            <AlertTriangle className="h-8 w-8 text-rose-600" />
+          )}
+          <h1 className="text-lg font-semibold text-slate-900">
+            {status === "checking"
+              ? "Completing sign-in"
+              : status === "ok"
+                ? "Sign-in verified"
+                : "Sign-in incomplete"}
+          </h1>
+          <p className="text-xs text-muted-foreground">{message}</p>
+          {status === "error" ? (
+            <Link
+              href="/login"
+              className="mt-2 inline-flex h-9 items-center rounded-md bg-brand-navy px-4 text-xs font-medium text-white hover:bg-brand-navy/90"
+            >
+              Back to sign in
+            </Link>
+          ) : null}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

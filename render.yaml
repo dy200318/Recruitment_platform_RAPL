@@ -1,0 +1,37 @@
+# Render Blueprint reference for Right Advisors Recruitment Platform
+# Stage A (Static Site) stays live on DATA_SOURCE=mock.
+# Uncomment the Stage B Web Service block when cutting over to live Supabase.
+
+services:
+  - type: web
+    name: right-advisors-demo
+    runtime: static
+    branch: main
+    buildCommand: pnpm install && pnpm build
+    staticPublishPath: ./out
+    envVars:
+      - key: DATA_SOURCE
+        value: mock
+
+  # Stage B (Node Web Service — live Supabase backend)
+  # - type: web
+  #   name: right-advisors-stage-b
+  #   runtime: node
+  #   branch: main
+  #   buildCommand: pnpm install && pnpm run stage-b:enable && pnpm build
+  #   startCommand: pnpm start
+  #   envVars:
+  #     - key: DATA_SOURCE
+  #       value: supabase
+  #     - key: NEXT_PUBLIC_DATA_SOURCE
+  #       value: supabase
+  #     - key: SUPABASE_URL
+  #       value: https://duetwiflvuanturnegxt.supabase.co
+  #     - key: NEXT_PUBLIC_SUPABASE_URL
+  #       value: https://duetwiflvuanturnegxt.supabase.co
+  #     - key: SUPABASE_ANON_KEY
+  #       sync: false
+  #     - key: NEXT_PUBLIC_SUPABASE_ANON_KEY
+  #       sync: false
+  #     - key: SERVICE_ROLE_KEY
+  #       sync: false

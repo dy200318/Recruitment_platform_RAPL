@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "stage-b:enable": "node scripts/toggle-stage-b-api.mjs enable",
+    "stage-b:disable": "node scripts/toggle-stage-b-api.mjs disable"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
