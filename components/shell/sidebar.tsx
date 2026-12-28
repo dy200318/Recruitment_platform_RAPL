@@ -1,0 +1,185 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import {
+  Briefcase,
+  LayoutDashboard,
+  RotateCcw,
+  Share2,
+  UserCheck,
+  UserRound,
+  X,
+} from "lucide-react";
+import { useDemoStore } from "@/lib/store/demo-store";
+import { cn } from "@/lib/utils";
+
+interface SidebarProps {
+  mobileOpen: boolean;
+  onClose: () => void;
+}
+
+export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
+  const pathname = usePathname();
+  const { db, resetDemoData } = useDemoStore();
+
+  const navItems = [
+    {
+      label: "Dashboard",
+      href: "/dashboard",
+      icon: LayoutDashboard,
+      match: pathname === "/" || pathname.startsWith("/dashboard"),
+    },
+    {
+      label: "Nursing Pipeline",
+      href: "/jobs/job-nursing-de",
+      icon: Briefcase,
+      match: pathname.startsWith("/jobs"),
+    },
+    {
+      label: "Sample Candidate",
+      href: "/candidates/cand-01",
+      icon: UserCheck,
+      match: pathname.startsWith("/candidates"),
+    },
+    {
+      label: "Client Shortlist",
+      href: "/s/demo-shortlist-01",
+      icon: Share2,
+      match: pathname.startsWith("/s/"),
+    },
+    {
+      label: "Candidate Portal",
+      href: "/portal",
+      icon: UserRound,
+      match: pathname.startsWith("/portal"),
+    },
+  ];
+
+  const content = (
+    <div className="flex h-full flex-col bg-brand-navy text-slate-100">
+      <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
+        <Link
+          href="/dashboard"
+          onClick={onClose}
+          className="flex items-center gap-2.5"
+        >
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-teal text-sm font-bold text-white shadow-sm">
+            RA
+          </div>
+          <div className="leading-tight">
+            <p className="text-sm font-semibold tracking-tight text-white">
+              Right Advisors
+            </p>
+            <p className="text-[11px] text-slate-300">Recruitment Platform</p>
+          </div>
+        </Link>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-md p-1 text-slate-300 hover:bg-white/10 hover:text-white lg:hidden"
+          aria-label="Close navigation"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-3 py-4">
+        <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          Demo Screens
+        </p>
+        <nav className="space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={onClose}
+                className={cn(
+                  "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  item.match
+                    ? "bg-white/15 text-white shadow-sm"
+                    : "text-slate-300 hover:bg-white/10 hover:text-white",
+                )}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="mt-6">
+          <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Open Mandates ({db.jobs.length})
+          </p>
+          <div className="space-y-0.5">
+            {db.jobs.map((job) => {
+              const active = pathname === `/jobs/${job.id}` || pathname === `/jobs/${job.id}/`;
+              const appCount = db.applications.filter((a) => a.jobId === job.id).length;
+              return (
+                <Link
+                  key={job.id}
+                  href={`/jobs/${job.id}`}
+                  onClick={onClose}
+                  className={cn(
+                    "flex items-center justify-between gap-2 rounded-md px-3 py-1.5 text-xs transition-colors",
+                    active
+                      ? "bg-brand-teal/90 font-medium text-white"
+                      : "text-slate-300 hover:bg-white/10 hover:text-white",
+                  )}
+                >
+                  <span className="truncate">{job.title}</span>
+                  <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium">
+                    {appCount}
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="border-t border-white/10 p-3">
+        <button
+          type="button"
+          onClick={() => {
+            resetDemoData();
+            onClose();
+          }}
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          Reset sample data
+        </button>
+        <p className="mt-2 text-center text-[10px] text-slate-400">
+          Stage A • Clickable Demo • Day 1
+        </p>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop sidebar */}
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-64">
+        {content}
+      </aside>
+
+      {/* Mobile drawer */}
+      {mobileOpen ? (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div
+            className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"
+            onClick={onClose}
+            aria-hidden="true"
+          />
+          <aside className="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] shadow-2xl">
+            {content}
+          </aside>
+        </div>
+      ) : null}
+    </>
+  );
+}

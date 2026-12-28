@@ -1,0 +1,62 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { Briefcase, Building2, UserRound } from "lucide-react";
+import { useDemoStore } from "@/lib/store/demo-store";
+import type { DemoRole } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const ROLE_OPTIONS: {
+  id: DemoRole;
+  label: string;
+  icon: typeof Briefcase;
+  href: string;
+}[] = [
+  { id: "recruiter", label: "Recruiter", icon: Briefcase, href: "/dashboard" },
+  {
+    id: "client",
+    label: "Client",
+    icon: Building2,
+    href: "/s/demo-shortlist-01",
+  },
+  { id: "candidate", label: "Candidate", icon: UserRound, href: "/portal" },
+];
+
+export function RoleSwitcher() {
+  const { role, setRole } = useDemoStore();
+  const router = useRouter();
+
+  const handleSwitch = (opt: (typeof ROLE_OPTIONS)[number]) => {
+    setRole(opt.id);
+    router.push(opt.href);
+  };
+
+  return (
+    <div className="flex items-center gap-1.5 rounded-lg border border-border bg-slate-100/90 p-0.5">
+      <span className="hidden pl-2 pr-1 text-[11px] font-medium uppercase tracking-wide text-slate-500 lg:inline">
+        Viewing as
+      </span>
+      {ROLE_OPTIONS.map((opt) => {
+        const Icon = opt.icon;
+        const active = role === opt.id;
+        return (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => handleSwitch(opt)}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-all sm:gap-1.5 sm:px-2.5 sm:text-xs",
+              active
+                ? "bg-white text-brand-navy shadow-sm ring-1 ring-slate-200"
+                : "text-slate-600 hover:bg-white/60 hover:text-slate-900",
+            )}
+            aria-pressed={active}
+          >
+            <Icon className="h-3.5 w-3.5" />
+            <span>{opt.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

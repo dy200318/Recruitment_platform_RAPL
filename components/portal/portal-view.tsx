@@ -1,0 +1,546 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  CheckCircle2,
+  FileText,
+  Loader2,
+  LogOut,
+  Mail,
+  ShieldCheck,
+  Sparkles,
+  UploadCloud,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { STAGE_META } from "@/lib/rules/stages";
+import { useDemoStore } from "@/lib/store/demo-store";
+import type { Stage } from "@/lib/types";
+import { cn, formatShortDate } from "@/lib/utils";
+
+const PROGRESS_STEPS: Stage[] = [
+  "sourced",
+  "screened",
+  "submitted",
+  "client_shortlisted",
+  "interview",
+  "offer",
+  "joined",
+];
+
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_EXT = /\.(pdf|docx)$/i;
+
+export function PortalView() {
+  const {
+    db,
+    portalSession,
+    signInPortal,
+    signOutPortal,
+    updateCandidateProfile,
+    pushToast,
+  } = useDemoStore();
+
+  const candidate = db.candidates.find(
+    (c) => c.id === portalSession.candidateId,
+  );
+  const myApplications = db.applications.filter(
+    (a) => a.candidateId === portalSession.candidateId,
+  );
+
+  const [consentChecked, setConsentChecked] = useState(false);
+  const [emailInput, setEmailInput] = useState("meera.krishnan@example.demo");
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [formState, setFormState] = useState({
+    fullName: candidate?.fullName ?? "",
+    currentRole: candidate?.currentRole ?? "",
+    city: candidate?.city ?? "",
+    noticeDays: String(candidate?.noticeDays ?? 30),
+    expectedCtc: candidate?.expectedCtc ?? "",
+    skillsText: candidate?.skills.join(", ") ?? "",
+  });
+
+  useEffect(() => {
+    if (!candidate) return;
+    setFormState({
+      fullName: candidate.fullName,
+      currentRole: candidate.currentRole,
+      city: candidate.city,
+      noticeDays: String(candidate.noticeDays),
+      expectedCtc: candidate.expectedCtc,
+      skillsText: candidate.skills.join(", "),
+    });
+  }, [candidate]);
+
+  const handleFileSelected = (file: File | null) => {
+    if (!file) return;
+    setUploadError(null);
+
+    if (!ALLOWED_EXT.test(file.name)) {
+      setUploadError("Only PDF or DOCX resumes are accepted (Stage B rule).");
+      return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      setUploadError("File exceeds the 5 MB limit. Please upload a smaller PDF or DOCX.");
+      return;
+    }
+
+    setUploading(true);
+    setUploadedFileName(file.name);
+    window.setTimeout(() => {
+      setUploading(false);
+      pushToast({
+        title: "Resume parsed (simulated)",
+        description: `Review the AI-extracted fields for ${file.name} and click Save profile.`,
+        variant: "success",
+      });
+    }, 900);
+  };
+
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!candidate) return;
+
+    const skills = formState.skillsText
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    updateCandidateProfile(candidate.id, {
+      fullName: formState.fullName.trim() || candidate.fullName,
+      currentRole: formState.currentRole.trim() || candidate.currentRole,
+      city: formState.city.trim() || candidate.city,
+      noticeDays: Math.max(0, Number(formState.noticeDays) || 0),
+      expectedCtc: formState.expectedCtc.trim() || candidate.expectedCtc,
+      skills: skills.length > 0 ? skills : candidate.skills,
+      ...(uploadedFileName ? { fileName: uploadedFileName } : {}),
+    });
+  };
+
+  // Unauthenticated view (mock sign-up + consent checkbox)
+  if (!portalSession.signedIn) {
+    return (
+      <div className="mx-auto max-w-md space-y-5 py-4">
+        <div className="text-center">
+          <p className="text-xs font-semibold uppercase tracking-wider text-brand-teal">
+            Candidate portal
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+            Keep your profile &amp; application status updated
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Upload your resume, confirm AI-extracted details, and track every
+            stage of your application.
+          </p>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Sign up or continue</CardTitle>
+            <CardDescription>
+              Mocked authentication for Stage A (Google / magic link arrives in
+              Stage B via Supabase Auth).
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            {/* Mandatory consent checkbox */}
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+              <input
+                type="checkbox"
+                checked={consentChecked}
+                onChange={(e) => setConsentChecked(e.target.checked)}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-teal focus:ring-brand-teal"
+              />
+              <span>
+                I consent to Right Advisors storing my profile and resume to
+                match me with relevant job opportunities{" "}
+                <span className="font-mono text-[11px] text-slate-500">
+                  ({portalSession.consentVersion})
+                </span>
+                .
+              </span>
+            </label>
+
+            <Button
+              type="button"
+              variant="default"
+              disabled={!consentChecked}
+              onClick={() => signInPortal("google")}
+              className="w-full"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              Continue with Google (demo)
+            </Button>
+
+            <div className="relative py-1">
+              <div className="absolute inset-0 flex items-center">
+                <span className="w-full border-t border-border" />
+              </div>
+              <div className="relative flex justify-center text-[11px] uppercase">
+                <span className="bg-white px-2 text-muted-foreground">
+                  Or email magic link
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Input
+                type="email"
+                value={emailInput}
+                onChange={(e) => setEmailInput(e.target.value)}
+                placeholder="you@example.com"
+                aria-label="Email address"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!consentChecked || !emailInput.trim()}
+                onClick={() => signInPortal("email")}
+                className="w-full"
+              >
+                <Mail className="h-4 w-4" />
+                Send magic link (demo)
+              </Button>
+            </div>
+
+            {!consentChecked ? (
+              <p className="text-center text-[11px] text-amber-700">
+                Please accept the consent checkbox to continue.
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-brand-teal">
+            Candidate portal (mobile-first)
+          </p>
+          <h1 className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900">
+            Welcome, {candidate?.fullName ?? "Candidate"}
+          </h1>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Consent recorded: <span className="font-mono">{portalSession.consentVersion}</span>
+            {portalSession.consentGivenAt
+              ? ` • ${formatShortDate(portalSession.consentGivenAt)}`
+              : ""}
+          </p>
+        </div>
+
+        <Button variant="outline" size="sm" onClick={signOutPortal}>
+          <LogOut className="h-3.5 w-3.5" />
+          Sign out (demo)
+        </Button>
+      </div>
+
+      {/* My applications */}
+      <Card>
+        <CardHeader className="border-b border-border pb-4">
+          <CardTitle>My applications ({myApplications.length})</CardTitle>
+          <CardDescription>
+            Live status synced with the recruiter pipeline board in memory.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4 p-5">
+          {myApplications.map((app) => {
+            const job = db.jobs.find((j) => j.id === app.jobId);
+            const client = job
+              ? db.clients.find((c) => c.id === job.clientId)
+              : undefined;
+            const currentIdx = PROGRESS_STEPS.indexOf(app.stage);
+            const isTerminalNegative =
+              app.stage === "rejected" || app.stage === "withdrawn";
+
+            return (
+              <div
+                key={app.id}
+                className="rounded-xl border border-border bg-slate-50/50 p-4"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-semibold text-slate-900">
+                      {job?.title ?? "Role"}
+                    </h3>
+                    <p className="text-xs text-muted-foreground">
+                      {client?.name} • {job?.location} • Updated{" "}
+                      {formatShortDate(app.stageEnteredAt)}
+                    </p>
+                  </div>
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold",
+                      STAGE_META[app.stage].badgeClass,
+                    )}
+                  >
+                    {STAGE_META[app.stage].label}
+                  </span>
+                </div>
+
+                {/* Progress bar */}
+                {!isTerminalNegative ? (
+                  <div className="mt-4 overflow-x-auto pb-1">
+                    <div className="flex min-w-[460px] items-center justify-between gap-1">
+                      {PROGRESS_STEPS.map((step, idx) => {
+                        const done = idx <= currentIdx;
+                        return (
+                          <div key={step} className="flex flex-1 flex-col items-center gap-1.5">
+                            <div className="flex w-full items-center">
+                              <div
+                                className={cn(
+                                  "h-1 flex-1 rounded-full",
+                                  idx === 0
+                                    ? "bg-transparent"
+                                    : idx <= currentIdx
+                                      ? "bg-brand-teal"
+                                      : "bg-slate-200",
+                                )}
+                              />
+                              <span
+                                className={cn(
+                                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                                  done
+                                    ? "bg-brand-teal text-white"
+                                    : "bg-slate-200 text-slate-500",
+                                )}
+                              >
+                                {idx + 1}
+                              </span>
+                              <div
+                                className={cn(
+                                  "h-1 flex-1 rounded-full",
+                                  idx === PROGRESS_STEPS.length - 1
+                                    ? "bg-transparent"
+                                    : idx < currentIdx
+                                      ? "bg-brand-teal"
+                                      : "bg-slate-200",
+                                )}
+                              />
+                            </div>
+                            <span
+                              className={cn(
+                                "text-[10px] font-medium",
+                                idx === currentIdx
+                                  ? "text-brand-navy"
+                                  : "text-slate-500",
+                              )}
+                            >
+                              {STAGE_META[step].shortLabel}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </CardContent>
+      </Card>
+
+      {/* Upload resume + review parsed details */}
+      <Card>
+        <CardHeader className="border-b border-border pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle>Resume &amp; profile details</CardTitle>
+              <CardDescription className="mt-1">
+                Upload a PDF/DOCX (≤ 5 MB) and review extracted fields before
+                saving.
+              </CardDescription>
+            </div>
+            {candidate?.parsedResume.confirmed ? (
+              <Badge variant="success">
+                <CheckCircle2 className="h-3 w-3" />
+                Verified
+              </Badge>
+            ) : (
+              <Badge variant="warning">
+                <Sparkles className="h-3 w-3" />
+                AI-extracted — confirm
+              </Badge>
+            )}
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-5 p-5">
+          {/* Upload box */}
+          <div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              className="sr-only"
+              onChange={(e) =>
+                handleFileSelected(e.target.files?.[0] ?? null)
+              }
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-4 py-7 text-center transition-colors hover:border-brand-teal hover:bg-teal-50/30"
+            >
+              {uploading ? (
+                <Loader2 className="h-7 w-7 animate-spin text-brand-teal" />
+              ) : (
+                <UploadCloud className="h-7 w-7 text-brand-navy" />
+              )}
+              <p className="mt-2 text-sm font-semibold text-slate-900">
+                {uploading
+                  ? "Parsing resume (simulated)..."
+                  : "Click to upload resume (PDF or DOCX)"}
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Max 5 MB • Stored in a private Supabase bucket in Stage B
+              </p>
+              {(uploadedFileName ?? candidate?.parsedResume.fileName) ? (
+                <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200">
+                  <FileText className="h-3.5 w-3.5 text-brand-teal" />
+                  {uploadedFileName ?? candidate?.parsedResume.fileName}
+                </span>
+              ) : null}
+            </button>
+            {uploadError ? (
+              <p className="mt-2 text-xs font-medium text-rose-600">
+                {uploadError}
+              </p>
+            ) : null}
+          </div>
+
+          {/* Editable parsed fields form */}
+          <form onSubmit={handleSaveProfile} className="space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label
+                  htmlFor="portal-name"
+                  className="text-xs font-medium text-slate-700"
+                >
+                  Full name
+                </label>
+                <Input
+                  id="portal-name"
+                  value={formState.fullName}
+                  onChange={(e) =>
+                    setFormState((s) => ({ ...s, fullName: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="portal-role"
+                  className="text-xs font-medium text-slate-700"
+                >
+                  Current role
+                </label>
+                <Input
+                  id="portal-role"
+                  value={formState.currentRole}
+                  onChange={(e) =>
+                    setFormState((s) => ({ ...s, currentRole: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="space-y-1">
+                <label
+                  htmlFor="portal-city"
+                  className="text-xs font-medium text-slate-700"
+                >
+                  Current city
+                </label>
+                <Input
+                  id="portal-city"
+                  value={formState.city}
+                  onChange={(e) =>
+                    setFormState((s) => ({ ...s, city: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="portal-notice"
+                    className="text-xs font-medium text-slate-700"
+                  >
+                    Notice (days)
+                  </label>
+                  <Input
+                    id="portal-notice"
+                    type="number"
+                    min={0}
+                    value={formState.noticeDays}
+                    onChange={(e) =>
+                      setFormState((s) => ({
+                        ...s,
+                        noticeDays: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="portal-ctc"
+                    className="text-xs font-medium text-slate-700"
+                  >
+                    Expected pay
+                  </label>
+                  <Input
+                    id="portal-ctc"
+                    value={formState.expectedCtc}
+                    onChange={(e) =>
+                      setFormState((s) => ({
+                        ...s,
+                        expectedCtc: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label
+                htmlFor="portal-skills"
+                className="text-xs font-medium text-slate-700"
+              >
+                Skills (comma-separated)
+              </label>
+              <Input
+                id="portal-skills"
+                value={formState.skillsText}
+                onChange={(e) =>
+                  setFormState((s) => ({ ...s, skillsText: e.target.value }))
+                }
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <Button type="submit" variant="accent">
+                <CheckCircle2 className="h-4 w-4" />
+                Confirm &amp; save profile
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

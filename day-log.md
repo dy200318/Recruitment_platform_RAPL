@@ -1,0 +1,30 @@
+# Day Log — Solo Prototype Build
+
+## Day 1 — Setup + Core Screens (Stage A)
+**Done when:** Dashboard and board clickable; stage-rule tests pass.
+
+- **Done:**
+  - Next.js + TypeScript + Tailwind + shadcn-style UI scaffolded at workspace root
+  - `AppShell`, responsive sidebar, persistent `"Prototype — sample data"` banner, visible role switcher (`Recruiter / Client / Candidate`)
+  - Shared stage rules (`lib/rules/stages.ts`) + Vitest unit tests (`tests/stages.test.ts`)
+  - Mock data seed: 30 fictional candidates, 5 jobs, 3 clients, 2 recruiters, 1 pending shortlist (`demo-shortlist-01`), 1 full timeline (`cand-01`)
+  - Single data-layer boundary (`lib/data/index.ts`) + in-memory React context store (`lib/store/demo-store.tsx`)
+  - Screen 1 (`/dashboard`): KPI cards, per-job stacked stage bars, searchable mandate list, Today & awaiting action list
+  - Screen 2 (`/jobs/[id]`): 9-column `dnd-kit` Kanban pipeline board, blocked-move error banner + toast, mobile stage selector fallback, shortlist selection mode
+  - Day 2 route stubs wired (`/candidates/[id]`, `/s/[token]`, `/portal`)
+- **Blocked:** None. `pnpm test` (9/9 passed) and `pnpm build` (42/42 static pages exported to `./out`, zero TS/lint errors) both passed.
+- **Note:** `next/font/google` switched to an offline-safe system font stack (`font-sans`) so builds stay fast and deterministic without external network access.
+- **Tomorrow (Day 2):** Screen 3 candidate profile/drawer, Screen 4 client shortlist page (accept/reject updating board), Screen 5 candidate portal (mocked), mobile polish, static deploy, 10-min demo script.
+
+## Day 2 — Remaining Screens + Demo Script (Stage A)
+**Done when:** Public demo URL (or verified static `./out` build) works on laptop and phone; demo script ready.
+
+- **Done:**
+  - Screen 3 (`/candidates/[id]` + slide-over drawer from pipeline board): header details, contact strip, parsed resume with `"AI-extracted — confirm"` tag & confirm action, merged stage+note timeline, live add-note form, WhatsApp click-to-chat / Email / Download sample CV
+  - Screen 4 (`/s/[token]`): client-facing shortlist with permitted fields only (hides private contact & notes), Accept / Reject / Comment, Submit updating recruiter board badges & candidate timeline notes, supports newly created in-memory shortlists
+  - Screen 5 (`/portal`): mobile-first candidate portal with mocked Google/email sign-in, mandatory `consent-v1.0` checkbox, PDF/DOCX ≤ 5 MB upload validation, simulated parse & editable profile review, live synced application progress stepper
+  - Mobile polish on role switcher & responsive drawer/board layouts
+  - 10-minute demo script written (`demo-script.md`)
+- **Blocked:** None locally. `pnpm test` (10/10 passed) and `pnpm run build` (42/42 static pages exported to `./out`, zero TS/lint errors) both passed. Ready to deploy `./out` to Render Static Site (or Cloudflare Pages) once connected to GitHub.
+- **Confirmed Policy Decision (Prototype):** **Option A** — keep one-step rollback across `Sourced ↔ Screened ↔ Submitted ↔ Client shortlisted ↔ Interview` for fixing daily mistakes; keep **`Offer`** forward/exit-only (`Joined`, `Rejected`, `Withdrawn`) and **`Joined`** terminal. (Already implemented in `lib/rules/stages.ts`.)
+- **Tomorrow (Day 3):** Discussion meeting using `demo-script.md` and Section 12.2 decision checklist; capture signed-off scope sheet.
