@@ -20,20 +20,39 @@ export function daysBetween(isoDate: string, referenceIso = "2026-12-24T10:00:00
   return Math.floor(diff / (1000 * 60 * 60 * 24));
 }
 
+const DISPLAY_TIMEZONE = "Asia/Kolkata";
+
+const SHORT_DATE_FMT = new Intl.DateTimeFormat("en-US", {
+  day: "numeric",
+  month: "short",
+  timeZone: DISPLAY_TIMEZONE,
+});
+
+const DATE_TIME_FMT = new Intl.DateTimeFormat("en-US", {
+  day: "numeric",
+  month: "short",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+  timeZone: DISPLAY_TIMEZONE,
+});
+
+function getPartsMap(fmt: Intl.DateTimeFormat, isoDate: string): Record<string, string> {
+  const parts: Record<string, string> = {};
+  for (const part of fmt.formatToParts(new Date(isoDate))) {
+    parts[part.type] = part.value;
+  }
+  return parts;
+}
+
 export function formatShortDate(isoDate: string): string {
-  return new Date(isoDate).toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-  });
+  const p = getPartsMap(SHORT_DATE_FMT, isoDate);
+  return `${p.day} ${p.month}`;
 }
 
 export function formatDateTime(isoDate: string): string {
-  return new Date(isoDate).toLocaleString("en-IN", {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const p = getPartsMap(DATE_TIME_FMT, isoDate);
+  return `${p.day} ${p.month}, ${p.hour}:${p.minute} ${(p.dayPeriod ?? "").toLowerCase()}`.trim();
 }
 
 export function getInitials(name: string): string {

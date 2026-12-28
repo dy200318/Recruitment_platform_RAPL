@@ -29,3 +29,16 @@
 - **Deployed:** Pushed to GitHub (`dy200318/Recruitment_platform_RAPL`, branch `main`) and live on Render Static Site: https://right-advisors-demo.onrender.com/
 - **Confirmed Policy Decision (Prototype):** **Option A** — keep one-step rollback across `Sourced ↔ Screened ↔ Submitted ↔ Client shortlisted ↔ Interview` for fixing daily mistakes; keep **`Offer`** forward/exit-only (`Joined`, `Rejected`, `Withdrawn`) and **`Joined`** terminal. (Already implemented in `lib/rules/stages.ts`.)
 - **Tomorrow (Day 3):** Discussion meeting using `demo-script.md` and Section 12.2 decision checklist; capture signed-off scope sheet.
+
+## Days 3–5 Advance Work — Stage B Foundation (Behind `DATA_SOURCE=supabase`)
+**Done when:** Stage A static build stays green while Day 3 scope sheet, flexible Supabase schema/RLS/seed, shared privacy & upload rules, and Stage B adapter are in place.
+
+- **Done:**
+  - Fixed React hydration mismatch (`#418`) by making `formatShortDate` / `formatDateTime` deterministic in `Asia/Kolkata` (`lib/utils.ts`) + reset file input in `portal-view.tsx`
+  - Added `docs/stage-b-scope.md` (Section 12.2 decision checklist, sign-off sheet, Stage B exit criteria)
+  - Added `supabase/migrations/0001_init.sql` (flexible `pipeline_stages` table — easy to add *Language Test*, *Documents*, *Visa* later — multi-tenant `agency_id` RLS, append-only `stage_history` & `consent_records`, private `resumes` bucket rules, optimistic-locking `move_application_stage`, token-gated `get_public_shortlist` & `submit_shortlist_decisions` RPCs with recruiter `notifications`)
+  - Added `supabase/seed.sql` (fictional dev seed matching Stage A agencies, recruiters, clients, and 5 jobs)
+  - Added shared `lib/rules/privacy.ts` (`projectPublicShortlistCandidate`, `validateResumeUpload`, `validateConsentRecord`) and wired `validateResumeUpload` into `portal-view.tsx`
+  - Added Stage B adapter `lib/data/supabase/env.ts` & `lib/data/supabase/index.ts` (zero extra deps; feature-flagged behind `DATA_SOURCE=supabase`)
+  - Added `tests/stage-b-rules.test.ts` covering privacy projection, upload validation, consent checks, Supabase env check, and IST date formatting
+- **Next:** Sign off scope sheet, provision live Supabase project, apply `0001_init.sql` + `seed.sql`, and run live RLS isolation tests before uploading any real candidate data.

@@ -21,6 +21,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { validateResumeUpload } from "@/lib/rules/privacy";
 import { STAGE_META } from "@/lib/rules/stages";
 import { useDemoStore } from "@/lib/store/demo-store";
 import type { Stage } from "@/lib/types";
@@ -35,9 +36,6 @@ const PROGRESS_STEPS: Stage[] = [
   "offer",
   "joined",
 ];
-
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_EXT = /\.(pdf|docx)$/i;
 
 export function PortalView() {
   const {
@@ -88,12 +86,13 @@ export function PortalView() {
     if (!file) return;
     setUploadError(null);
 
-    if (!ALLOWED_EXT.test(file.name)) {
-      setUploadError("Only PDF or DOCX resumes are accepted (Stage B rule).");
-      return;
-    }
-    if (file.size > MAX_FILE_BYTES) {
-      setUploadError("File exceeds the 5 MB limit. Please upload a smaller PDF or DOCX.");
+    const check = validateResumeUpload({
+      fileName: file.name,
+      mimeType: file.type || undefined,
+      sizeBytes: file.size,
+    });
+    if (!check.ok) {
+      setUploadError(check.error);
       return;
     }
 
@@ -390,9 +389,10 @@ export function PortalView() {
               type="file"
               accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               className="sr-only"
-              onChange={(e) =>
-                handleFileSelected(e.target.files?.[0] ?? null)
-              }
+              onChange={(e) => {
+                handleFileSelected(e.target.files?.[0] ?? null);
+                e.currentTarget.value = "";
+              }}
             />
             <button
               type="button"
