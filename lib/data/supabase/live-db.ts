@@ -679,3 +679,30 @@ export async function createJobLive(
 
   return createdJob;
 }
+
+export async function updateCandidateProfileLive(
+  accessToken: string,
+  candidateId: string,
+  patch: {
+    fullName?: string;
+    currentTitle?: string;
+    city?: string;
+    noticeDays?: number;
+    expectedCtc?: string;
+    skills?: string[];
+  },
+) {
+  const payload: Record<string, unknown> = {};
+  if (patch.fullName !== undefined) payload.full_name = patch.fullName;
+  if (patch.currentTitle !== undefined) payload.current_title = patch.currentTitle;
+  if (patch.city !== undefined) payload.city = patch.city;
+  if (patch.noticeDays !== undefined) payload.notice_days = patch.noticeDays;
+  if (patch.expectedCtc !== undefined) payload.expected_ctc = patch.expectedCtc;
+  if (patch.skills !== undefined) payload.skills = patch.skills;
+
+  return sbPatch<DbCandidate[]>(
+    `candidates?id=eq.${candidateId}`,
+    payload,
+    accessToken,
+  );
+}

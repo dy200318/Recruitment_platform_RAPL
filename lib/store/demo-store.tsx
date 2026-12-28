@@ -35,6 +35,7 @@ import {
   fetchLiveDatabase,
   markAllNotificationsReadLive,
   markNotificationReadLive,
+  updateCandidateProfileLive,
   type LiveIdMaps,
 } from "@/lib/data/supabase/live-db";
 import type {
@@ -803,15 +804,49 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       > & { fileName?: string },
     ) => {
       setDb((prev) => applyUpdateCandidateProfile(prev, candidateId, patch));
+
+      if (isLiveSupabase) {
+        const token = getAccessToken();
+        if (token) {
+          void updateCandidateProfileLive(token, candidateId, {
+            fullName: patch.fullName,
+            currentTitle: patch.currentRole,
+            city: patch.city,
+            noticeDays: patch.noticeDays,
+            expectedCtc: patch.expectedCtc,
+            skills: patch.skills,
+          })
+            .then(() => {
+              const resumeId = liveMeta?.resumeIdByCandidateId[candidateId];
+              if (resumeId) {
+                return confirmResumeLive(
+                  token,
+                  resumeId,
+                  liveMeta?.currentRecruiterName ?? "Candidate",
+                );
+              }
+            })
+            .then(() => refreshLiveData())
+            .catch((err) => {
+              pushToast({
+                title: "Could not save profile to Supabase",
+                description:
+                  err instanceof Error ? err.message : "Database update failed.",
+                variant: "error",
+              });
+            });
+        }
+      }
+
       pushToast({
-        title: "Profile updated",
+        title: isLiveSupabase ? "Profile saved & confirmed" : "Profile updated",
         description: isLiveSupabase
-          ? "Updated in current session."
+          ? "Saved directly to Supabase."
           : "Saved to in-memory demo store for this session.",
         variant: "success",
       });
     },
-    [pushToast, isLiveSupabase],
+    [pushToast, isLiveSupabase, liveMeta, refreshLiveData],
   );
 
   const signInPortal = useCallback(

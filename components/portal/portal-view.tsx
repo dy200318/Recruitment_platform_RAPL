@@ -40,23 +40,29 @@ const PROGRESS_STEPS: Stage[] = [
 export function PortalView() {
   const {
     db,
+    isLiveSupabase,
+    liveStatus,
     portalSession,
     signInPortal,
     signOutPortal,
+    createCandidate,
     updateCandidateProfile,
     pushToast,
   } = useDemoStore();
 
-  const candidate = db.candidates.find(
-    (c) => c.id === portalSession.candidateId,
-  );
-  const myApplications = db.applications.filter(
-    (a) => a.candidateId === portalSession.candidateId,
-  );
+  const candidate =
+    db.candidates.find((c) => c.id === portalSession.candidateId) ??
+    db.candidates[0];
+  const myApplications = candidate
+    ? db.applications.filter((a) => a.candidateId === candidate.id)
+    : [];
 
   const [consentChecked, setConsentChecked] = useState(false);
   const [emailInput, setEmailInput] = useState("meera.krishnan@example.demo");
   const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [savedConfirmed, setSavedConfirmed] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -108,24 +114,92 @@ export function PortalView() {
     }, 900);
   };
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!candidate) return;
+    setSaveError(null);
+
+    const fullName = formState.fullName.trim();
+    if (!fullName) {
+      setSaveError("Please enter your full name before saving.");
+      return;
+    }
 
     const skills = formState.skillsText
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
 
-    updateCandidateProfile(candidate.id, {
-      fullName: formState.fullName.trim() || candidate.fullName,
-      currentRole: formState.currentRole.trim() || candidate.currentRole,
-      city: formState.city.trim() || candidate.city,
-      noticeDays: Math.max(0, Number(formState.noticeDays) || 0),
-      expectedCtc: formState.expectedCtc.trim() || candidate.expectedCtc,
-      skills: skills.length > 0 ? skills : candidate.skills,
-      ...(uploadedFileName ? { fileName: uploadedFileName } : {}),
-    });
+    // Update existing candidate (mock or live Supabase)
+    if (candidate) {
+      setSaving(true);
+      updateCandidateProfile(candidate.id, {
+        fullName,
+        currentRole: formState.currentRole.trim() || candidate.currentRole,
+        city: formState.city.trim() || candidate.city,
+        noticeDays: Math.max(0, Number(formState.noticeDays) || 0),
+        expectedCtc: formState.expectedCtc.trim() || candidate.expectedCtc,
+        skills: skills.length > 0 ? skills : candidate.skills,
+        ...(uploadedFileName ? { fileName: uploadedFileName } : {}),
+      });
+      setSaving(false);
+      setSavedConfirmed(true);
+      return;
+    }
+
+    // No candidate exists yet in live Supabase DB — create a new record directly!
+    if (isLiveSupabase) {
+      if (liveStatus !== "connected") {
+        const msg = "Sign in at /login first to save profiles to Supabase.";
+        setSaveError(msg);
+        pushToast({
+          title: "Sign in required",
+          description: msg,
+          variant: "warning",
+        });
+        return;
+      }
+
+      const defaultJobId = db.jobs[0]?.id;
+      if (!defaultJobId) {
+        setSaveError("Create at least one job on the Dashboard first.");
+        return;
+      }
+
+      const safeEmail =
+        emailInput.trim() && emailInput.includes("@")
+          ? emailInput.trim().toLowerCase()
+          : `${fullName.toLowerCase().replace(/[^a-z0-9]+/g, ".") || "candidate"}@example.demo`;
+
+      setSaving(true);
+      const res = await createCandidate({
+        jobId: defaultJobId,
+        fullName,
+        email: safeEmail,
+        phone: "",
+        city: formState.city.trim(),
+        currentTitle: formState.currentRole.trim(),
+        expMonths: 0,
+        noticeDays: Math.max(0, Number(formState.noticeDays) || 0),
+        expectedCtc: formState.expectedCtc.trim(),
+        skills,
+      });
+      setSaving(false);
+
+      if (!res.ok) {
+        setSaveError(res.error ?? "Could not save profile to Supabase.");
+        pushToast({
+          title: "Save failed",
+          description: res.error ?? "Could not save profile to Supabase.",
+          variant: "error",
+        });
+        return;
+      }
+
+      setSavedConfirmed(true);
+      return;
+    }
+
+    setSaveError("No sample candidate loaded. Click Reset sample data in the sidebar.");
   };
 
   // Unauthenticated view (mock sign-up + consent checkbox)
@@ -367,7 +441,7 @@ export function PortalView() {
                 saving.
               </CardDescription>
             </div>
-            {candidate?.parsedResume.confirmed ? (
+            {candidate?.parsedResume.confirmed || savedConfirmed ? (
               <Badge variant="success">
                 <CheckCircle2 className="h-3 w-3" />
                 Verified
@@ -532,10 +606,29 @@ export function PortalView() {
               />
             </div>
 
-            <div className="flex justify-end">
-              <Button type="submit" variant="accent">
-                <CheckCircle2 className="h-4 w-4" />
-                Confirm &amp; save profile
+            {saveError ? (
+              <p
+                role="alert"
+                className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700"
+              >
+                {saveError}
+              </p>
+            ) : null}
+
+            <div className="flex items-center justify-end gap-3">
+              {savedConfirmed && !saveError ? (
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Profile confirmed &amp; saved
+                </span>
+              ) : null}
+              <Button type="submit" variant="accent" disabled={saving}>
+                {saving ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4" />
+                )}
+                {saving ? "Saving..." : "Confirm & save profile"}
               </Button>
             </div>
           </form>
