@@ -56,3 +56,9 @@
   - Added `supabase/tests/rls_checklist.sql` (live SQL verification for all 14 RLS tables, private bucket, anon blocks, and append-only triggers)
   - Added `tests/stage-b-services.test.ts`
 - **Next:** Connect a live Supabase project, run `0001_init.sql` + `seed.sql` + `rls_checklist.sql`, configure Auth/SMTP/LLM env vars, and mount thin `app/api/*` wrappers with `DATA_SOURCE=supabase`.
+
+## Stage B Live Database Provisioned (28 Dec 2026)
+- **Supabase Project:** `right-advisors-stage-b` (`duetwiflvuanturnegxt`, region `ap-south-1`, `ACTIVE_HEALTHY`)
+- **API URL:** `https://duetwiflvuanturnegxt.supabase.co` (saved in gitignored `.env.local` with publishable key; `DATA_SOURCE` remains `mock` until Stage B server routes & Auth are mounted)
+- **Applied:** `init_schema_and_rls` migration (fixed reserved-keyword column `current_role` → `current_title` in `candidates` & `0001_init.sql`) + `0002_fk_indexes.sql` (18 foreign-key covering indexes) + fictional `seed.sql`
+- **Verified:** 9 `pipeline_stages`, 1 agency, 2 recruiters, 3 clients, 5 jobs, 14/14 RLS tables, private `resumes` bucket (5 MB PDF/DOCX), 2 append-only triggers, `anon` blocked on all private tables (`0` rows returned), `security` advisor clean except expected `SECURITY DEFINER` RPC notices.

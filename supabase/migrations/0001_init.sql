@@ -187,7 +187,7 @@ create table if not exists public.candidates (
   email text not null,
   phone text not null default '',
   city text not null default '',
-  current_role text not null default '',
+  current_title text not null default '',
   exp_months integer not null default 0 check (exp_months >= 0),
   notice_days integer not null default 0 check (notice_days >= 0),
   expected_ctc text not null default '',
@@ -637,7 +637,7 @@ begin
         'decidedAt', si.decided_at,
         'candidate', jsonb_build_object(
           'fullName', c.full_name,
-          'currentRole', c.current_role,
+          'currentRole', c.current_title,
           'expMonths', c.exp_months,
           'city', c.city,
           'noticeDays', c.notice_days,
