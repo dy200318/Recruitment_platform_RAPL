@@ -256,9 +256,27 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   }, [isLiveSupabase]);
 
   useEffect(() => {
-    if (isLiveSupabase) {
-      void refreshLiveData();
+    if (!isLiveSupabase) return;
+
+    // Accept Supabase magic-link / OAuth #access_token=... on ANY route
+    // (including root `/#access_token=...` when Supabase falls back to Site URL),
+    // store it safely, and immediately strip the token from the address bar.
+    if (typeof window !== "undefined" && window.location.hash.includes("access_token=")) {
+      const hashParams = new URLSearchParams(
+        window.location.hash.replace(/^#/, ""),
+      );
+      const tokenFromHash = hashParams.get("access_token");
+      if (tokenFromHash) {
+        window.localStorage.setItem(LIVE_TOKEN_KEY, tokenFromHash);
+        window.history.replaceState(
+          null,
+          "",
+          window.location.pathname + window.location.search,
+        );
+      }
     }
+
+    void refreshLiveData();
   }, [isLiveSupabase, refreshLiveData]);
 
   const signOutLive = useCallback(() => {
