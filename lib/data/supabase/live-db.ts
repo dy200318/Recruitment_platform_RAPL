@@ -53,6 +53,17 @@ function getHeaders(accessToken?: string, extra?: Record<string, string>) {
   };
 }
 
+export async function parseSupabaseResponseBody<T>(res: Response): Promise<T> {
+  if (res.status === 204 || res.status === 205) {
+    return undefined as T;
+  }
+  const text = await res.text();
+  if (!text.trim()) {
+    return undefined as T;
+  }
+  return JSON.parse(text) as T;
+}
+
 async function sbGet<T>(path: string, accessToken: string): Promise<T> {
   const { baseUrl, headers } = getHeaders(accessToken);
   const res = await fetch(`${baseUrl}/rest/v1/${path}`, {
@@ -63,7 +74,7 @@ async function sbGet<T>(path: string, accessToken: string): Promise<T> {
     const body = await res.text();
     throw new Error(`Supabase GET ${path} failed (${res.status}): ${body}`);
   }
-  return (await res.json()) as T;
+  return parseSupabaseResponseBody<T>(res);
 }
 
 async function sbPost<T>(
@@ -83,7 +94,7 @@ async function sbPost<T>(
     const body = await res.text();
     throw new Error(`Supabase POST ${path} failed (${res.status}): ${body}`);
   }
-  return (await res.json()) as T;
+  return parseSupabaseResponseBody<T>(res);
 }
 
 async function sbPatch<T>(
@@ -103,7 +114,7 @@ async function sbPatch<T>(
     const body = await res.text();
     throw new Error(`Supabase PATCH ${path} failed (${res.status}): ${body}`);
   }
-  return (await res.json()) as T;
+  return parseSupabaseResponseBody<T>(res);
 }
 
 interface DbRecruiter {

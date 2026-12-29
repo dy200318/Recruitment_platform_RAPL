@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseSupabaseResponseBody } from "@/lib/data/supabase/live-db";
 import { buildCandidatesCsv, escapeCsvCell } from "@/lib/rules/csv";
 import {
   extractIdempotencyKey,
@@ -66,5 +67,21 @@ describe("/api/v1 idempotency & candidate self-patch whitelisting", () => {
       expected_ctc: "€3,500/mo",
       skills: ["BLS", "ACLS"],
     });
+  });
+});
+
+describe("Supabase empty-body response handling (Prefer: return=minimal)", () => {
+  it("returns undefined for 201 empty body and 204 No Content without throwing", async () => {
+    expect(
+      await parseSupabaseResponseBody(new Response("", { status: 201 })),
+    ).toBeUndefined();
+    expect(
+      await parseSupabaseResponseBody(new Response(null, { status: 204 })),
+    ).toBeUndefined();
+    expect(
+      await parseSupabaseResponseBody(
+        new Response(JSON.stringify([{ id: "1" }]), { status: 201 }),
+      ),
+    ).toEqual([{ id: "1" }]);
   });
 });

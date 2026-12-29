@@ -452,7 +452,10 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : "Could not create candidate.";
-        return { ok: false, error: msg };
+        const friendly = msg.includes("23505")
+          ? "A candidate with this email already exists in your agency."
+          : msg;
+        return { ok: false, error: friendly };
       }
     },
     [isLiveSupabase, liveMeta, pushToast, refreshLiveData],
