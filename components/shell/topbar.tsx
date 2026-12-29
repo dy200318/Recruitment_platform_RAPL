@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Database, FlaskConical, LogIn, Menu, Search } from "lucide-react";
+import { Database, FlaskConical, LogIn, Menu } from "lucide-react";
+import { PredictiveCandidateSearch } from "@/components/candidate/predictive-search";
 import { useDemoStore } from "@/lib/store/demo-store";
 import { cn } from "@/lib/utils";
 import { NotificationsMenu } from "./notifications-menu";
@@ -53,9 +54,8 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
     },
   ].filter((item) => item.roles.includes(role));
 
-  const handleQuickSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = quickQuery.trim();
+  const runQuickSearch = (rawQuery: string) => {
+    const q = rawQuery.trim();
     const targetUrl = q ? `/candidates?q=${encodeURIComponent(q)}` : "/candidates";
     router.push(targetUrl);
     if (typeof window !== "undefined") {
@@ -177,26 +177,15 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
 
         <div className="flex items-center gap-2">
           {role === "recruiter" ? (
-            <form
-              onSubmit={handleQuickSearch}
-              className="relative hidden xl:block"
-            >
-              <input
-                type="search"
-                value={quickQuery}
-                onChange={(e) => setQuickQuery(e.target.value)}
-                placeholder="Search candidate"
-                aria-label="Quick search candidates"
-                className="h-8 w-48 rounded-md border border-border bg-slate-50 pl-3 pr-8 text-xs text-slate-900 placeholder:text-slate-400 focus:border-brand-navy focus:bg-white focus:outline-none"
-              />
-              <button
-                type="submit"
-                aria-label="Run candidate search"
-                className="absolute right-2 top-1.5 text-slate-400 hover:text-brand-navy"
-              >
-                <Search className="h-4 w-4" />
-              </button>
-            </form>
+            <PredictiveCandidateSearch
+              value={quickQuery}
+              onChange={setQuickQuery}
+              onSubmitQuery={runQuickSearch}
+              placeholder="Search candidate"
+              ariaLabel="Quick search candidates"
+              variant="topbar"
+              className="hidden xl:block"
+            />
           ) : null}
 
           {role === "recruiter" ? <NotificationsMenu /> : null}

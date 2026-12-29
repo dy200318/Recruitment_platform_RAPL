@@ -9,10 +9,10 @@ import {
   Download,
   Lock,
   MapPin,
-  Search,
   UserCheck,
   X,
 } from "lucide-react";
+import { PredictiveCandidateSearch } from "./predictive-search";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -189,7 +189,7 @@ export function CandidateDirectoryView() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       {/* Royal-blue delivery-style search & location header */}
-      <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-brand-navy via-brand-royal to-brand-sky p-5 text-white shadow-md sm:p-6">
+      <section className="relative z-10 rounded-2xl bg-gradient-to-br from-brand-navy via-brand-royal to-brand-sky p-5 text-white shadow-md sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
             <MapPin className="h-3.5 w-3.5 text-emerald-300" />
@@ -234,16 +234,27 @@ export function CandidateDirectoryView() {
         </p>
 
         <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="relative sm:col-span-2">
-            <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search for candidates, skills or more"
-              className="h-10 rounded-full border-0 bg-white pl-10 text-slate-900 shadow-sm placeholder:text-slate-400"
-              aria-label="Search candidates"
-            />
-          </div>
+          <PredictiveCandidateSearch
+            value={query}
+            onChange={(next) => {
+              setQuery(next);
+              setPage(1);
+            }}
+            onSubmitQuery={(next) => {
+              setQuery(next);
+              setPage(1);
+              if (typeof window !== "undefined") {
+                const url = next
+                  ? `/candidates?q=${encodeURIComponent(next)}`
+                  : "/candidates";
+                window.history.replaceState(null, "", url);
+              }
+            }}
+            placeholder="Search for candidates, skills or more"
+            ariaLabel="Search candidates"
+            variant="hero"
+            className="sm:col-span-2"
+          />
           <select
             value={stageFilter}
             onChange={(e) => setStageFilter(e.target.value as Stage | "all")}
