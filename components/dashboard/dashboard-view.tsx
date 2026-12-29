@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -31,10 +31,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import {
+  fetchDashboardPageLive,
+  type DashboardRpcPage,
+} from "@/lib/data/supabase/live-db";
+import {
   computeJobHealthMetrics,
   paginateItems,
 } from "@/lib/rules/job-insights";
-import { useDemoStore } from "@/lib/store/demo-store";
+import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
 import { cn, formatShortDate } from "@/lib/utils";
 import { AddJobModal } from "./add-job-modal";
 import { StatCard } from "./stat-card";
@@ -52,6 +56,44 @@ export function DashboardView() {
     null,
   );
   const [showAddJob, setShowAddJob] = useState(false);
+  const [rpcPage, setRpcPage] = useState<DashboardRpcPage | null>(null);
+  const [rpcLoading, setRpcLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isLiveSupabase || liveStatus !== "connected") {
+      setRpcPage(null);
+      return;
+    }
+    const token =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem(LIVE_TOKEN_KEY)
+        : null;
+    if (!token) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setRpcLoading(true);
+      fetchDashboardPageLive(token, {
+        limit: PAGE_SIZE,
+        offset: (page - 1) * PAGE_SIZE,
+        query: query.trim() || undefined,
+      })
+        .then((res) => {
+          if (!cancelled) setRpcPage(res);
+        })
+        .catch(() => {
+          if (!cancelled) setRpcPage(null);
+        })
+        .finally(() => {
+          if (!cancelled) setRpcLoading(false);
+        });
+    }, 200);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isLiveSupabase, liveStatus, page, query, db.jobs.length, db.applications.length]);
 
   const canAddJob = !isLiveSupabase || liveStatus === "connected";
   const firstName = isLiveSupabase
@@ -76,10 +118,93 @@ export function DashboardView() {
     );
   }, [dashboard.jobRows, query]);
 
-  const { pageItems, page: safePage, totalPages } = useMemo(
+  const localPaginated = useMemo(
     () => paginateItems(filteredJobRows, page, PAGE_SIZE),
     [filteredJobRows, page],
   );
+
+  const useServerRpc = Boolean(isLiveSupabase && liveStatus === "connected" && rpcPage);
+  const displayTotalJobs = useServerRpc ? rpcPage!.totalJobs : filteredJobRows.length;
+  const displayTotalPages = useServerRpc
+    ? Math.max(1, Math.ceil(rpcPage!.totalJobs / PAGE_SIZE))
+    : localPaginated.totalPages;
+  const displaySafePage = useServerRpc
+    ? Math.min(Math.max(1, page), displayTotalPages)
+    : localPaginated.page;
+
+  const displayCards = useMemo(() => {
+    if (useServerRpc && rpcPage) {
+      return rpcPage.items.map((item) => {
+        const matchedRow = dashboard.jobRows.find((r) => r.job.id === item.id);
+        const searchKeyword = item.title.split(/\s+/)[0] ?? "";
+        const diagnostic =
+          item.status === "closed"
+            ? {
+                severity: "error" as const,
+                headline: "This job mandate is closed",
+                detail:
+                  "Reopen this mandate only if hiring resumes; archived candidates stay available in Search Candidates.",
+              }
+            : item.status === "on_hold"
+              ? {
+                  severity: "warning" as const,
+                  headline: "This job is currently paused",
+                  detail:
+                    "New applications are slowed while on hold. Move back to open once client headcount is confirmed.",
+                }
+              : item.responsesCount === 0
+                ? {
+                    severity: "warning" as const,
+                    headline: "This job received 0 responses yet",
+                    detail:
+                      item.matchedDbCount > 0
+                        ? `${item.matchedDbCount} matching candidate(s) are already in your database — click the Candidates bucket to reach out.`
+                        : "Try broadening the location/compensation band or sharing the /jobs link with candidates.",
+                  }
+                : null;
+
+        return {
+          id: item.id,
+          title: item.title,
+          status: item.status,
+          clientName: item.clientName,
+          location: item.location,
+          recruiterName: item.recruiterName,
+          category: item.category,
+          openings: item.openings,
+          compensation: item.compensation,
+          createdAt: item.createdAt,
+          health: {
+            responsesCount: item.responsesCount,
+            hotLeadsCount: item.hotLeadsCount,
+            matchedDbCount: item.matchedDbCount,
+            searchKeyword,
+            diagnostic,
+          },
+          stageCounts: matchedRow?.stageCounts ?? null,
+          totalApplications: matchedRow?.totalApplications ?? item.responsesCount,
+        };
+      });
+    }
+
+    return localPaginated.pageItems.map(
+      ({ job, client, recruiter, totalApplications, stageCounts }) => ({
+        id: job.id,
+        title: job.title,
+        status: job.status,
+        clientName: client.name,
+        location: job.location,
+        recruiterName: recruiter.fullName,
+        category: job.category,
+        openings: job.openings,
+        compensation: job.compensation,
+        createdAt: job.createdAt,
+        health: computeJobHealthMetrics(job, db.applications, db.candidates),
+        stageCounts,
+        totalApplications,
+      }),
+    );
+  }, [useServerRpc, rpcPage, dashboard.jobRows, localPaginated.pageItems, db.applications, db.candidates]);
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-6">
@@ -164,8 +289,18 @@ export function DashboardView() {
           <Card>
             <CardHeader className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <CardTitle className="text-base">
-                  Active mandates ({filteredJobRows.length})
+                <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                  <span>Active mandates ({displayTotalJobs})</span>
+                  {useServerRpc ? (
+                    <Badge variant="success" className="text-[10px]">
+                      SQL paginated
+                    </Badge>
+                  ) : null}
+                  {rpcLoading ? (
+                    <span className="text-[11px] font-normal text-muted-foreground">
+                      Updating...
+                    </span>
+                  ) : null}
                 </CardTitle>
                 <CardDescription className="text-xs">
                   Click any lead bucket to jump straight into filtered candidates.
@@ -205,7 +340,7 @@ export function DashboardView() {
                 </Link>
               </CardContent>
             </Card>
-          ) : pageItems.length === 0 ? (
+          ) : displayCards.length === 0 ? (
             <Card>
               <CardContent className="p-8 text-center text-sm text-muted-foreground">
                 {query.trim()
@@ -215,235 +350,228 @@ export function DashboardView() {
             </Card>
           ) : (
             <div className="space-y-4">
-              {pageItems.map(
-                (
-                  { job, client, recruiter, totalApplications, stageCounts },
-                  idx,
-                ) => {
-                  const health = computeJobHealthMetrics(
-                    job,
-                    db.applications,
-                    db.candidates,
-                  );
-                  const showDiagnosticDetail = expandedDiagnosticId === job.id;
+              {displayCards.map((card, idx) => {
+                const { health } = card;
+                const showDiagnosticDetail = expandedDiagnosticId === card.id;
 
-                  return (
-                    <div key={job.id} className="space-y-4">
-                      {/* WorkIndia-style 3-bucket diagnostic job card */}
-                      <article className="overflow-hidden rounded-xl border border-border bg-white shadow-sm transition-shadow hover:shadow-md">
-                        {/* Inline health diagnostic strip */}
-                        {health.diagnostic ? (
-                          <div
-                            className={cn(
-                              "border-b px-4 py-2 text-xs",
-                              health.diagnostic.severity === "error"
-                                ? "border-rose-200 bg-rose-50 text-rose-900"
-                                : "border-amber-200 bg-amber-50 text-amber-900",
-                            )}
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="inline-flex items-center gap-1.5 font-semibold">
-                                {health.diagnostic.severity === "error" ? (
-                                  <AlertCircle className="h-3.5 w-3.5 text-rose-600" />
-                                ) : (
-                                  <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-                                )}
-                                {health.diagnostic.headline}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedDiagnosticId((cur) =>
-                                    cur === job.id ? null : job.id,
-                                  )
-                                }
-                                className="font-semibold text-brand-navy hover:underline"
-                              >
-                                {showDiagnosticDetail ? "Hide" : "See Why →"}
-                              </button>
-                            </div>
-                            {showDiagnosticDetail ? (
-                              <p className="mt-1 text-[11px] opacity-90">
-                                {health.diagnostic.detail}
-                              </p>
-                            ) : null}
-                          </div>
-                        ) : null}
-
-                        <div className="p-4 sm:p-5">
-                          {/* Title + Status + Quick Link */}
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Link
-                                  href={`/jobs/${job.id}`}
-                                  className="text-base font-bold text-brand-navy hover:underline"
-                                >
-                                  {job.title}
-                                </Link>
-                                <Badge
-                                  variant={
-                                    job.status === "open"
-                                      ? "success"
-                                      : job.status === "on_hold"
-                                        ? "warning"
-                                        : "destructive"
-                                  }
-                                  className="capitalize"
-                                >
-                                  {job.status.replace("_", " ")}
-                                </Badge>
-                              </div>
-                              <p className="mt-1 text-xs font-medium text-slate-700">
-                                {client.name} •{" "}
-                                <span className="inline-flex items-center gap-0.5">
-                                  <MapPin className="inline h-3 w-3 text-slate-400" />
-                                  {job.location}
-                                </span>{" "}
-                                • Owner: {recruiter.fullName}
-                              </p>
-                              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                                {job.category} | {job.openings} openings |{" "}
-                                {job.compensation || "Compensation TBD"}
-                              </p>
-                            </div>
-
-                            <Link
-                              href={`/jobs/${job.id}`}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-brand-navy hover:bg-blue-50"
-                            >
-                              Open board
-                              <ArrowUpRight className="h-3.5 w-3.5" />
-                            </Link>
-                          </div>
-
-                          {/* 3 Clickable Lead-Bucket Tiles */}
-                          <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                            <Link
-                              href={`/jobs/${job.id}`}
-                              className="group flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-white px-3.5 py-2.5 transition-colors hover:border-brand-navy hover:bg-blue-50/60"
-                            >
-                              <div className="flex items-center gap-2.5">
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-brand-navy">
-                                  <MessageSquare className="h-4 w-4" />
-                                </span>
-                                <div className="leading-tight">
-                                  <p className="text-sm font-bold text-brand-navy">
-                                    {health.responsesCount} Response
-                                    {health.responsesCount === 1 ? "" : "s"}
-                                  </p>
-                                  <p className="text-[11px] text-slate-500">
-                                    From candidates
-                                  </p>
-                                </div>
-                              </div>
-                              <ArrowRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-navy" />
-                            </Link>
-
-                            <Link
-                              href={`/jobs/${job.id}?view=hot`}
-                              className="group flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3.5 py-2.5 transition-colors hover:border-amber-400 hover:bg-amber-50"
-                            >
-                              <div className="flex items-center gap-2.5">
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600">
-                                  <Flame className="h-4 w-4" />
-                                </span>
-                                <div className="leading-tight">
-                                  <p className="text-sm font-bold text-amber-700">
-                                    {health.hotLeadsCount} Hot Lead
-                                    {health.hotLeadsCount === 1 ? "" : "s"}
-                                  </p>
-                                  <p className="text-[11px] text-amber-900/70">
-                                    Screened &amp; active
-                                  </p>
-                                </div>
-                              </div>
-                              <ArrowRight className="h-4 w-4 text-amber-500 transition-transform group-hover:translate-x-0.5" />
-                            </Link>
-
-                            <Link
-                              href={
-                                health.searchKeyword
-                                  ? `/candidates?q=${encodeURIComponent(health.searchKeyword)}`
-                                  : "/candidates"
+                return (
+                  <div key={card.id} className="space-y-4">
+                    {/* WorkIndia-style 3-bucket diagnostic job card */}
+                    <article className="overflow-hidden rounded-xl border border-border bg-white shadow-sm transition-shadow hover:shadow-md">
+                      {/* Inline health diagnostic strip */}
+                      {health.diagnostic ? (
+                        <div
+                          className={cn(
+                            "border-b px-4 py-2 text-xs",
+                            health.diagnostic.severity === "error"
+                              ? "border-rose-200 bg-rose-50 text-rose-900"
+                              : "border-amber-200 bg-amber-50 text-amber-900",
+                          )}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-semibold">
+                              {health.diagnostic.severity === "error" ? (
+                                <AlertCircle className="h-3.5 w-3.5 text-rose-600" />
+                              ) : (
+                                <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                              )}
+                              {health.diagnostic.headline}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedDiagnosticId((cur) =>
+                                  cur === card.id ? null : card.id,
+                                )
                               }
-                              className="group flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 transition-colors hover:border-brand-navy hover:bg-blue-50/50"
+                              className="font-semibold text-brand-navy hover:underline"
                             >
-                              <div className="flex items-center gap-2.5">
-                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-brand-navy">
-                                  <Lock className="h-3.5 w-3.5" />
-                                </span>
-                                <div className="leading-tight">
-                                  <p className="flex items-center gap-1.5 text-sm font-bold text-brand-navy">
-                                    <span>
-                                      {health.matchedDbCount} Candidate
-                                      {health.matchedDbCount === 1 ? "" : "s"}
-                                    </span>
-                                    {health.matchedDbCount > 0 ? (
-                                      <span
-                                        className="h-2 w-2 rounded-full bg-rose-500"
-                                        aria-label="New matches available"
-                                      />
-                                    ) : null}
-                                  </p>
-                                  <p className="text-[11px] text-slate-500">
-                                    Available in DB
-                                  </p>
-                                </div>
-                              </div>
-                              <ArrowRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-navy" />
-                            </Link>
+                              {showDiagnosticDetail ? "Hide" : "See Why →"}
+                            </button>
+                          </div>
+                          {showDiagnosticDetail ? (
+                            <p className="mt-1 text-[11px] opacity-90">
+                              {health.diagnostic.detail}
+                            </p>
+                          ) : null}
+                        </div>
+                      ) : null}
+
+                      <div className="p-4 sm:p-5">
+                        {/* Title + Status + Quick Link */}
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Link
+                                href={`/jobs/${card.id}`}
+                                className="text-base font-bold text-brand-navy hover:underline"
+                              >
+                                {card.title}
+                              </Link>
+                              <Badge
+                                variant={
+                                  card.status === "open"
+                                    ? "success"
+                                    : card.status === "on_hold"
+                                      ? "warning"
+                                      : "destructive"
+                                }
+                                className="capitalize"
+                              >
+                                {card.status.replace("_", " ")}
+                              </Badge>
+                            </div>
+                            <p className="mt-1 text-xs font-medium text-slate-700">
+                              {card.clientName} •{" "}
+                              <span className="inline-flex items-center gap-0.5">
+                                <MapPin className="inline h-3 w-3 text-slate-400" />
+                                {card.location}
+                              </span>{" "}
+                              • Owner: {card.recruiterName}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                              {card.category} | {card.openings} openings |{" "}
+                              {card.compensation || "Compensation TBD"}
+                            </p>
                           </div>
 
-                          {/* Compact stacked stage bar & posted date footer */}
-                          <div className="mt-4 border-t border-slate-100 pt-3">
-                            <StageSummaryBar
-                              counts={stageCounts}
-                              total={totalApplications}
-                            />
-                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-                              <span>
-                                Posted on {formatShortDate(job.createdAt)}
+                          <Link
+                            href={`/jobs/${card.id}`}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold text-brand-navy hover:bg-blue-50"
+                          >
+                            Open board
+                            <ArrowUpRight className="h-3.5 w-3.5" />
+                          </Link>
+                        </div>
+
+                        {/* 3 Clickable Lead-Bucket Tiles */}
+                        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                          <Link
+                            href={`/jobs/${card.id}`}
+                            className="group flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-white px-3.5 py-2.5 transition-colors hover:border-brand-navy hover:bg-blue-50/60"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-brand-navy">
+                                <MessageSquare className="h-4 w-4" />
                               </span>
-                              <Link
-                                href={`/jobs/${job.id}`}
-                                className="inline-flex h-7 items-center rounded-md bg-brand-navy px-3 text-xs font-semibold text-white hover:bg-brand-royal"
-                              >
-                                Manage pipeline
-                              </Link>
+                              <div className="leading-tight">
+                                <p className="text-sm font-bold text-brand-navy">
+                                  {health.responsesCount} Response
+                                  {health.responsesCount === 1 ? "" : "s"}
+                                </p>
+                                <p className="text-[11px] text-slate-500">
+                                  From candidates
+                                </p>
+                              </div>
                             </div>
+                            <ArrowRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-navy" />
+                          </Link>
+
+                          <Link
+                            href={`/jobs/${card.id}?view=hot`}
+                            className="group flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3.5 py-2.5 transition-colors hover:border-amber-400 hover:bg-amber-50"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+                                <Flame className="h-4 w-4" />
+                              </span>
+                              <div className="leading-tight">
+                                <p className="text-sm font-bold text-amber-700">
+                                  {health.hotLeadsCount} Hot Lead
+                                  {health.hotLeadsCount === 1 ? "" : "s"}
+                                </p>
+                                <p className="text-[11px] text-amber-900/70">
+                                  Screened &amp; active
+                                </p>
+                              </div>
+                            </div>
+                            <ArrowRight className="h-4 w-4 text-amber-500 transition-transform group-hover:translate-x-0.5" />
+                          </Link>
+
+                          <Link
+                            href={
+                              health.searchKeyword
+                                ? `/candidates?q=${encodeURIComponent(health.searchKeyword)}`
+                                : "/candidates"
+                            }
+                            className="group flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 transition-colors hover:border-brand-navy hover:bg-blue-50/50"
+                          >
+                            <div className="flex items-center gap-2.5">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-brand-navy">
+                                <Lock className="h-3.5 w-3.5" />
+                              </span>
+                              <div className="leading-tight">
+                                <p className="flex items-center gap-1.5 text-sm font-bold text-brand-navy">
+                                  <span>
+                                    {health.matchedDbCount} Candidate
+                                    {health.matchedDbCount === 1 ? "" : "s"}
+                                  </span>
+                                  {health.matchedDbCount > 0 ? (
+                                    <span
+                                      className="h-2 w-2 rounded-full bg-rose-500"
+                                      aria-label="New matches available"
+                                    />
+                                  ) : null}
+                                </p>
+                                <p className="text-[11px] text-slate-500">
+                                  Available in DB
+                                </p>
+                              </div>
+                            </div>
+                            <ArrowRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-navy" />
+                          </Link>
+                        </div>
+
+                        {/* Compact stacked stage bar & posted date footer */}
+                        <div className="mt-4 border-t border-slate-100 pt-3">
+                          {card.stageCounts ? (
+                            <StageSummaryBar
+                              counts={card.stageCounts}
+                              total={card.totalApplications}
+                            />
+                          ) : null}
+                          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                            <span>
+                              Posted on {formatShortDate(card.createdAt)}
+                            </span>
+                            <Link
+                              href={`/jobs/${card.id}`}
+                              className="inline-flex h-7 items-center rounded-md bg-brand-navy px-3 text-xs font-semibold text-white hover:bg-brand-royal"
+                            >
+                              Manage pipeline
+                            </Link>
                           </div>
                         </div>
-                      </article>
+                      </div>
+                    </article>
 
-                      {/* Inline contextual nudge card between job cards */}
-                      {idx === 0 && unconfirmedResumesCount > 0 ? (
-                        <Link
-                          href="/candidates"
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs shadow-sm transition-colors hover:bg-blue-50/50"
-                        >
-                          <span className="inline-flex items-center gap-2 font-semibold text-brand-navy">
-                            <Sparkles className="h-4 w-4 text-amber-500" />
-                            {unconfirmedResumesCount} parsed resume
-                            {unconfirmedResumesCount === 1 ? "" : "s"} awaiting
-                            human confirmation
-                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
-                              Action
-                            </span>
+                    {/* Inline contextual nudge card between job cards */}
+                    {idx === 0 && unconfirmedResumesCount > 0 ? (
+                      <Link
+                        href="/candidates"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs shadow-sm transition-colors hover:bg-blue-50/50"
+                      >
+                        <span className="inline-flex items-center gap-2 font-semibold text-brand-navy">
+                          <Sparkles className="h-4 w-4 text-amber-500" />
+                          {unconfirmedResumesCount} parsed resume
+                          {unconfirmedResumesCount === 1 ? "" : "s"} awaiting
+                          human confirmation
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                            Action
                           </span>
-                          <span className="font-bold text-brand-navy">
-                            Review now ▶
-                          </span>
-                        </Link>
-                      ) : null}
-                    </div>
-                  );
-                },
-              )}
+                        </span>
+                        <span className="font-bold text-brand-navy">
+                          Review now ▶
+                        </span>
+                      </Link>
+                    ) : null}
+                  </div>
+                );
+              })}
 
               <Pagination
-                page={safePage}
-                totalPages={totalPages}
+                page={displaySafePage}
+                totalPages={displayTotalPages}
                 onPageChange={(next) => {
                   setPage(next);
                   window.scrollTo({ top: 0, behavior: "smooth" });

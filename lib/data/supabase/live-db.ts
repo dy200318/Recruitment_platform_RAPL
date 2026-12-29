@@ -939,3 +939,177 @@ export async function updateDeletionRequestStatusLive(
     accessToken,
   );
 }
+
+/**
+ * Strips PostgREST logic/wildcard control characters so user input cannot
+ * break `.or=(...)` or `ilike` filter syntax.
+ */
+export function escapePostgrestFilterTerm(raw: string): string {
+  return raw
+    .trim()
+    .replace(/[,()*%"'\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+}
+
+export function parseContentRangeTotal(header: string | null): number | null {
+  if (!header) return null;
+  const parts = header.split("/");
+  const totalRaw = parts[1]?.trim();
+  if (!totalRaw || totalRaw === "*") return null;
+  const total = Number(totalRaw);
+  return Number.isInteger(total) && total >= 0 ? total : null;
+}
+
+export interface DashboardRpcJobItem {
+  id: string;
+  title: string;
+  category: string;
+  location: string;
+  openings: number;
+  status: "open" | "on_hold" | "closed";
+  compensation: string;
+  createdAt: string;
+  clientName: string;
+  recruiterName: string;
+  responsesCount: number;
+  hotLeadsCount: number;
+  matchedDbCount: number;
+}
+
+export interface DashboardRpcPage {
+  totalJobs: number;
+  limit: number;
+  offset: number;
+  items: DashboardRpcJobItem[];
+}
+
+export async function fetchDashboardPageLive(
+  accessToken: string,
+  params: { limit?: number; offset?: number; query?: string },
+): Promise<DashboardRpcPage> {
+  const { baseUrl, headers } = getHeaders(accessToken);
+  const res = await fetch(`${baseUrl}/rest/v1/rpc/get_job_dashboard_page`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      p_limit: params.limit ?? 5,
+      p_offset: params.offset ?? 0,
+      p_query: params.query?.trim() || null,
+    }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(
+      `Supabase RPC get_job_dashboard_page failed (${res.status}): ${body}`,
+    );
+  }
+  return parseSupabaseResponseBody<DashboardRpcPage>(res);
+}
+
+export interface LiveCandidateSummaryRow {
+  id: string;
+  fullName: string;
+  city: string;
+  currentRole: string;
+  expMonths: number;
+  noticeDays: number;
+  skills: string[];
+}
+
+export async function fetchCandidatesPageLive(
+  accessToken: string,
+  params: {
+    query?: string;
+    city?: string;
+    maxNoticeDays?: number | null;
+    limit?: number;
+    offset?: number;
+  },
+): Promise<{ rows: LiveCandidateSummaryRow[]; totalCount: number }> {
+  const { baseUrl, headers } = getHeaders(accessToken, {
+    Prefer: "count=exact",
+  });
+  const limit = Math.min(Math.max(Math.round(params.limit ?? 10), 1), 100);
+  const offset = Math.max(Math.round(params.offset ?? 0), 0);
+
+  const sp = new URLSearchParams({
+    select: "id,full_name,city,current_title,exp_months,notice_days,skills",
+    order: "created_at.desc",
+    limit: String(limit),
+    offset: String(offset),
+  });
+
+  const cleanQ = escapePostgrestFilterTerm(params.query ?? "");
+  if (cleanQ) {
+    sp.set(
+      "or",
+      `(full_name.ilike.*${cleanQ}*,current_title.ilike.*${cleanQ}*,city.ilike.*${cleanQ}*)`,
+    );
+  }
+
+  const cleanCity = escapePostgrestFilterTerm(params.city ?? "");
+  if (cleanCity) {
+    sp.set("city", `ilike.*${cleanCity}*`);
+  }
+
+  if (
+    params.maxNoticeDays !== null &&
+    params.maxNoticeDays !== undefined &&
+    Number.isFinite(params.maxNoticeDays)
+  ) {
+    sp.set("notice_days", `lte.${Math.max(0, Math.round(params.maxNoticeDays))}`);
+  }
+
+  const res = await fetch(`${baseUrl}/rest/v1/candidates?${sp.toString()}`, {
+    headers,
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Supabase paginated candidates failed (${res.status}): ${body}`);
+  }
+
+  const raw = await parseSupabaseResponseBody<
+    {
+      id: string;
+      full_name: string;
+      city: string;
+      current_title: string;
+      exp_months: number;
+      notice_days: number;
+      skills: string[];
+    }[]
+  >(res);
+
+  const rows: LiveCandidateSummaryRow[] = (raw ?? []).map((c) => ({
+    id: c.id,
+    fullName: c.full_name,
+    city: c.city,
+    currentRole: c.current_title,
+    expMonths: c.exp_months,
+    noticeDays: c.notice_days,
+    skills: c.skills ?? [],
+  }));
+
+  const totalCount =
+    parseContentRangeTotal(res.headers.get("content-range")) ?? rows.length;
+  return { rows, totalCount };
+}
+
+export async function searchCandidateSuggestionsLive(
+  accessToken: string,
+  query: string,
+  limit = 6,
+): Promise<LiveCandidateSummaryRow[]> {
+  const cleanQ = escapePostgrestFilterTerm(query);
+  if (!cleanQ) return [];
+  const res = await fetchCandidatesPageLive(accessToken, {
+    query: cleanQ,
+    limit,
+    offset: 0,
+  });
+  return res.rows;
+}

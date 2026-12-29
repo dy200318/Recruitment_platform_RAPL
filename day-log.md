@@ -161,3 +161,13 @@
   - Upgraded `components/dashboard/dashboard-view.tsx` with 3-bucket job cards (`Responses` / `Hot Leads` / `Candidates •`), inline diagnostic strip (`See Why →`), unconfirmed-resume inline nudge card, and pagination (`pageSize = 5`)
   - Wired `?q=` quick search initialization in `candidate-directory-view.tsx`, `?view=hot` filtered mode in `pipeline-board.tsx`, and pagination on `/jobs` and `/candidates`
   - Added `supabase/migrations/0005_dashboard_summary_rpc.sql` (`get_job_dashboard_page`, recruiter-only — **applied & verified on `duetwiflvuanturnegxt`**, `anon` blocked)
+
+## 29 Dec 2026 — Phase 9 (Server-Side Pagination, Live RPC Wiring & Predictive Search Scaling)
+**Done when:** `/dashboard` reads paginated 3-bucket counts from live `get_job_dashboard_page` RPC (`0005`), `/candidates` paginates directly against PostgREST (`Prefer: count=exact`, `Content-Range`), predictive search debounces targeted server-side queries (6 rows over the wire), PostgREST filter sanitization is tested, and lint/tests/types/both builds pass.
+
+- **Done:**
+  - Added `escapePostgrestFilterTerm`, `parseContentRangeTotal`, `fetchDashboardPageLive`, `fetchCandidatesPageLive`, and `searchCandidateSuggestionsLive` in `lib/data/supabase/live-db.ts`
+  - Wired `components/dashboard/dashboard-view.tsx` to live `get_job_dashboard_page` RPC (with store fallback during initial load / mock mode)
+  - Wired `components/candidate/candidate-directory-view.tsx` to server-side paginated PostgREST queries (`limit = 10`, exact `Content-Range` total) when `stageFilter === "all"` in live mode
+  - Wired `components/candidate/predictive-search.tsx` to debounced server-side candidate suggestions (200 ms, stale-response guard) in live mode
+  - Added `tests/phase9-scaling.test.ts`

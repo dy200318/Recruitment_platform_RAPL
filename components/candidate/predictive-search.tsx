@@ -3,9 +3,13 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, MapPin, Search, Sparkles } from "lucide-react";
+import {
+  searchCandidateSuggestionsLive,
+  type LiveCandidateSummaryRow,
+} from "@/lib/data/supabase/live-db";
 import { buildCandidateSuggestions } from "@/lib/rules/search";
 import { STAGE_META } from "@/lib/rules/stages";
-import { useDemoStore } from "@/lib/store/demo-store";
+import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
 import { cn, getInitials } from "@/lib/utils";
 
 interface PredictiveCandidateSearchProps {
@@ -31,24 +35,99 @@ export function PredictiveCandidateSearch({
   const { db, isLiveSupabase, liveStatus } = useDemoStore();
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [remoteRows, setRemoteRows] = useState<LiveCandidateSummaryRow[] | null>(
+    null,
+  );
   const containerRef = useRef<HTMLDivElement>(null);
   const listboxId = useId();
 
   const canSearchData = !isLiveSupabase || liveStatus === "connected";
 
-  const result = useMemo(
-    () =>
-      canSearchData
-        ? buildCandidateSuggestions(
-            value,
-            db.candidates,
-            db.applications,
-            db.jobs,
-            6,
-          )
-        : { candidates: [], skills: [], cities: [], totalMatches: 0 },
-    [canSearchData, value, db.candidates, db.applications, db.jobs],
-  );
+  useEffect(() => {
+    const trimmed = value.trim();
+    if (!isLiveSupabase || liveStatus !== "connected" || !trimmed) {
+      setRemoteRows(null);
+      return;
+    }
+    const token =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem(LIVE_TOKEN_KEY)
+        : null;
+    if (!token) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      searchCandidateSuggestionsLive(token, trimmed, 6)
+        .then((rows) => {
+          if (!cancelled) setRemoteRows(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setRemoteRows(null);
+        });
+    }, 200);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [isLiveSupabase, liveStatus, value]);
+
+  const result = useMemo(() => {
+    if (!canSearchData) {
+      return { candidates: [], skills: [], cities: [], totalMatches: 0 };
+    }
+    if (isLiveSupabase && remoteRows !== null && remoteRows.length > 0) {
+      const appByCand = new Map(db.applications.map((a) => [a.candidateId, a]));
+      const jobById = new Map(db.jobs.map((j) => [j.id, j]));
+      const needle = value.trim().toLowerCase();
+      return {
+        candidates: remoteRows.map((c) => {
+          const app = appByCand.get(c.id);
+          const job = app ? jobById.get(app.jobId) : undefined;
+          return {
+            id: c.id,
+            fullName: c.fullName,
+            currentRole: c.currentRole,
+            city: c.city,
+            stage: app?.stage,
+            jobTitle: job?.title,
+            matchedSkill: c.skills.find((s) => s.toLowerCase().includes(needle)),
+            score: 100,
+          };
+        }),
+        skills: Array.from(
+          new Set(
+            remoteRows.flatMap((c) =>
+              c.skills.filter((s) => s.toLowerCase().includes(needle)),
+            ),
+          ),
+        ).slice(0, 3),
+        cities: Array.from(
+          new Set(
+            remoteRows
+              .map((c) => c.city)
+              .filter((city) => city && city.toLowerCase().includes(needle)),
+          ),
+        ).slice(0, 2),
+        totalMatches: remoteRows.length,
+      };
+    }
+    return buildCandidateSuggestions(
+      value,
+      db.candidates,
+      db.applications,
+      db.jobs,
+      6,
+    );
+  }, [
+    canSearchData,
+    isLiveSupabase,
+    remoteRows,
+    value,
+    db.candidates,
+    db.applications,
+    db.jobs,
+  ]);
 
   const flatActions = useMemo(() => {
     const items: (

@@ -24,7 +24,11 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
-import { insertAuditLogLive } from "@/lib/data/supabase/live-db";
+import {
+  fetchCandidatesPageLive,
+  insertAuditLogLive,
+  type LiveCandidateSummaryRow,
+} from "@/lib/data/supabase/live-db";
 import { buildCandidatesCsv } from "@/lib/rules/csv";
 import { paginateItems } from "@/lib/rules/job-insights";
 import { ALL_STAGES, STAGE_META } from "@/lib/rules/stages";
@@ -46,6 +50,49 @@ export function CandidateDirectoryView() {
   const [stageFilter, setStageFilter] = useState<Stage | "all">("all");
   const [maxNoticeDays, setMaxNoticeDays] = useState("");
   const [page, setPage] = useState(1);
+  const [serverPage, setServerPage] = useState<{
+    rows: LiveCandidateSummaryRow[];
+    totalCount: number;
+  } | null>(null);
+
+  const useServerPaging =
+    isLiveSupabase && liveStatus === "connected" && stageFilter === "all";
+
+  useEffect(() => {
+    if (!useServerPaging) {
+      setServerPage(null);
+      return;
+    }
+    const token =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem(LIVE_TOKEN_KEY)
+        : null;
+    if (!token) return;
+
+    let cancelled = false;
+    const maxNotice = maxNoticeDays.trim() ? Number(maxNoticeDays) : null;
+    const timer = window.setTimeout(() => {
+      fetchCandidatesPageLive(token, {
+        query: query.trim() || undefined,
+        city: cityFilter.trim() || undefined,
+        maxNoticeDays:
+          maxNotice !== null && Number.isFinite(maxNotice) ? maxNotice : null,
+        limit: 10,
+        offset: (page - 1) * 10,
+      })
+        .then((res) => {
+          if (!cancelled) setServerPage(res);
+        })
+        .catch(() => {
+          if (!cancelled) setServerPage(null);
+        });
+    }, 200);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [useServerPaging, query, cityFilter, maxNoticeDays, page, db.candidates.length]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -132,10 +179,32 @@ export function CandidateDirectoryView() {
       });
   }, [db.candidates, db.applications, db.jobs, query, cityFilter, stageFilter, maxNoticeDays]);
 
-  const { pageItems, page: safePage, totalPages } = useMemo(
+  const localPaginated = useMemo(
     () => paginateItems(rows, page, 10),
     [rows, page],
   );
+
+  const activeServerRows = useMemo(() => {
+    if (!useServerPaging || !serverPage) return null;
+    if (serverPage.totalCount === 0 && rows.length > 0) return null;
+    return serverPage.rows.map((cand) => {
+      const application = db.applications.find((a) => a.candidateId === cand.id);
+      const job = application
+        ? db.jobs.find((j) => j.id === application.jobId)
+        : undefined;
+      return { candidate: cand, application, job };
+    });
+  }, [useServerPaging, serverPage, rows.length, db.applications, db.jobs]);
+
+  const pageItems = activeServerRows ?? localPaginated.pageItems;
+  const usingServerTotals = Boolean(activeServerRows && serverPage);
+  const totalCount = usingServerTotals ? serverPage!.totalCount : rows.length;
+  const totalPages = usingServerTotals
+    ? Math.max(1, Math.ceil(serverPage!.totalCount / 10))
+    : localPaginated.totalPages;
+  const safePage = usingServerTotals
+    ? Math.min(Math.max(1, page), totalPages)
+    : localPaginated.page;
 
   const handleExportCsv = async () => {
     const csv = buildCandidatesCsv(
@@ -210,7 +279,7 @@ export function CandidateDirectoryView() {
           <div className="flex flex-wrap items-center gap-2">
             <Badge className="border-white/20 bg-white/15 text-xs text-white hover:bg-white/20">
               <UserCheck className="mr-1 h-3.5 w-3.5" />
-              {rows.length} match{rows.length === 1 ? "" : "es"}
+              {totalCount} match{totalCount === 1 ? "" : "es"}
             </Badge>
             <Button
               type="button"
@@ -314,7 +383,7 @@ export function CandidateDirectoryView() {
                 Sign in to continue →
               </Link>
             </div>
-          ) : rows.length === 0 ? (
+          ) : pageItems.length === 0 ? (
             hasActiveFilters ? (
               <div
                 role="alert"
