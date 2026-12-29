@@ -1,4 +1,4 @@
-import type { Candidate } from "@/lib/types";
+import type { Application, Candidate } from "@/lib/types";
 
 export const MAX_RESUME_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -131,4 +131,79 @@ export function buildSafeResumeStoragePath(input: {
   const safeName = sanitizeFileName(input.fileName);
   const stamp = input.nowMs ?? Date.now();
   return `${agency}/${candidate}/${stamp}-${safeName}`;
+}
+
+export interface CandidateDataExport {
+  exportedAt: string;
+  schemaVersion: "1.0";
+  profile: {
+    id: string;
+    fullName: string;
+    email: string;
+    phone: string;
+    city: string;
+    currentRole: string;
+    expMonths: number;
+    noticeDays: number;
+    expectedCtc: string;
+    skills: string[];
+  };
+  resume: {
+    fileName: string;
+    uploadedAt: string;
+    confirmed: boolean;
+    summary: string;
+    languages: string[];
+    certifications: string[];
+  };
+  applications: {
+    id: string;
+    jobId: string;
+    stage: string;
+    stageEnteredAt: string;
+    interviewAt?: string;
+  }[];
+}
+
+/**
+ * GDPR / DPDP data-access export payload.
+ * Intentionally excludes private recruiter notes and internal version/audit metadata.
+ */
+export function buildCandidateDataExport(
+  candidate: Candidate,
+  applications: Application[],
+): CandidateDataExport {
+  return {
+    exportedAt: new Date().toISOString(),
+    schemaVersion: "1.0",
+    profile: {
+      id: candidate.id,
+      fullName: candidate.fullName,
+      email: candidate.email,
+      phone: candidate.phone,
+      city: candidate.city,
+      currentRole: candidate.currentRole,
+      expMonths: candidate.expMonths,
+      noticeDays: candidate.noticeDays,
+      expectedCtc: candidate.expectedCtc,
+      skills: [...candidate.skills],
+    },
+    resume: {
+      fileName: candidate.parsedResume.fileName,
+      uploadedAt: candidate.parsedResume.uploadedAt,
+      confirmed: candidate.parsedResume.confirmed,
+      summary: candidate.parsedResume.summary,
+      languages: [...candidate.parsedResume.languages],
+      certifications: [...candidate.parsedResume.certifications],
+    },
+    applications: applications
+      .filter((a) => a.candidateId === candidate.id)
+      .map((a) => ({
+        id: a.id,
+        jobId: a.jobId,
+        stage: a.stage,
+        stageEnteredAt: a.stageEnteredAt,
+        ...(a.interviewAt ? { interviewAt: a.interviewAt } : {}),
+      })),
+  };
 }

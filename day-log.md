@@ -116,3 +116,14 @@
   - Added `/jobs` and `/candidates` entries to `components/shell/sidebar.tsx`
   - Added regression tests for interview validation and Resend/SMTP/error email dispatch in `tests/stage-b-services.test.ts`
 - **Next:** Review & apply `0004_phase3_marketplace_tables.sql` to live Supabase when ready, then start Phase 4 (Admin console, consent export/deletion UI, Playwright E2E, k6 baseline, Sentry/logging).
+
+## 29 Dec 2026 — Phase 4 (Admin, Privacy Ops, Logging & Operational Readiness)
+**Done when:** Structured PII-redacting logger, GDPR/DPDP JSON export (excluding private notes), `/admin` governance view, k6 baseline, HTTP smoke script, and operational runbook pass lint, tests, typecheck, and both builds.
+
+- **Done:**
+  - Added `lib/services/logger.ts` (JSON structured logging with recursive secret/email/bearer redaction)
+  - Added `buildCandidateDataExport()` in `lib/rules/privacy.ts` (excludes internal recruiter notes/history/storage paths)
+  - Added `fetchGovernanceRecordsLive`, `insertAuditLogLive`, `createDeletionRequestLive`, and `updateDeletionRequestStatusLive` in `lib/data/supabase/live-db.ts` + exposed `liveAgencyId` in `lib/store/demo-store.tsx`
+  - Built `/admin` (`app/admin/page.tsx`, `components/admin/admin-view.tsx`) and linked in `components/shell/sidebar.tsx` for recruiter role
+  - Added `tests/load/baseline.k6.js`, `scripts/smoke-check.mjs`, `docs/runbook.md`, and `tests/phase4-services.test.ts`
+- **Manual dashboard steps remaining:** Enable **Leaked Password Protection** and **MFA** (for `admin`/`lead` recruiters) in Supabase Auth settings; optionally configure `RESEND_API_KEY` + `SMTP_FROM` on Render for live emails.

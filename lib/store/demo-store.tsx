@@ -118,6 +118,7 @@ interface DemoStoreValue {
   isLiveSupabase: boolean;
   liveStatus: LiveModeStatus;
   liveUserEmail: string | null;
+  liveAgencyId: string | null;
   liveRecruiterName: string | null;
   liveError: string | null;
   refreshLiveData: () => Promise<void>;
@@ -1183,6 +1184,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       isLiveSupabase,
       liveStatus,
       liveUserEmail,
+      liveAgencyId: liveMeta?.agencyId ?? null,
       liveRecruiterName: liveMeta?.currentRecruiterName ?? null,
       liveError,
       refreshLiveData,
@@ -1221,6 +1223,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       isLiveSupabase,
       liveStatus,
       liveUserEmail,
+      liveMeta?.agencyId,
       liveMeta?.currentRecruiterName,
       liveError,
       refreshLiveData,

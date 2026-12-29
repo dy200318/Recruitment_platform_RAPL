@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Search,
   Share2,
+  ShieldCheck,
   UserCheck,
   UserRound,
   X,
@@ -108,6 +109,14 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
       icon: UserRound,
       match: pathname.startsWith("/portal"),
       roles: ["recruiter", "candidate"],
+      show: true,
+    },
+    {
+      label: "Admin & Privacy",
+      href: "/admin",
+      icon: ShieldCheck,
+      match: pathname.startsWith("/admin"),
+      roles: ["recruiter"],
       show: true,
     },
   ];

@@ -827,3 +827,104 @@ export async function applyToJobLive(
 
   return app;
 }
+
+export interface DbAuditLog {
+  id: string;
+  actor_name: string;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  metadata: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface DbDeletionRequest {
+  id: string;
+  candidate_id: string;
+  reason: string;
+  status: "pending" | "in_review" | "completed" | "rejected";
+  requested_at: string;
+  resolved_at: string | null;
+  resolved_by: string | null;
+}
+
+export async function fetchGovernanceRecordsLive(accessToken: string): Promise<{
+  auditLogs: DbAuditLog[];
+  deletionRequests: DbDeletionRequest[];
+}> {
+  const [auditLogs, deletionRequests] = await Promise.all([
+    sbGet<DbAuditLog[]>(
+      "audit_logs?order=created_at.desc&limit=50",
+      accessToken,
+    ),
+    sbGet<DbDeletionRequest[]>(
+      "deletion_requests?order=requested_at.desc&limit=50",
+      accessToken,
+    ),
+  ]);
+  return { auditLogs, deletionRequests };
+}
+
+export async function insertAuditLogLive(
+  accessToken: string,
+  input: {
+    agencyId: string;
+    actorName: string;
+    action: string;
+    resourceType: string;
+    resourceId: string;
+    metadata?: Record<string, unknown>;
+  },
+) {
+  return sbPost<DbAuditLog[]>(
+    "audit_logs",
+    {
+      agency_id: input.agencyId,
+      actor_name: input.actorName,
+      action: input.action,
+      resource_type: input.resourceType,
+      resource_id: input.resourceId,
+      metadata: input.metadata ?? {},
+    },
+    accessToken,
+  );
+}
+
+export async function createDeletionRequestLive(
+  accessToken: string,
+  input: {
+    agencyId: string;
+    candidateId: string;
+    reason: string;
+  },
+) {
+  return sbPost<DbDeletionRequest[]>(
+    "deletion_requests",
+    {
+      agency_id: input.agencyId,
+      candidate_id: input.candidateId,
+      reason: input.reason.trim(),
+    },
+    accessToken,
+  );
+}
+
+export async function updateDeletionRequestStatusLive(
+  accessToken: string,
+  id: string,
+  status: "pending" | "in_review" | "completed" | "rejected",
+  resolvedBy: string,
+) {
+  return sbPatch<DbDeletionRequest[]>(
+    `deletion_requests?id=eq.${id}`,
+    {
+      status,
+      resolved_by: resolvedBy,
+      resolved_at:
+        status === "completed" || status === "rejected"
+          ? new Date().toISOString()
+          : null,
+    },
+    accessToken,
+  );
+}
