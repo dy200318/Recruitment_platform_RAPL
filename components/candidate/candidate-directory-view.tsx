@@ -41,6 +41,11 @@ export function CandidateDirectoryView() {
   const [stageFilter, setStageFilter] = useState<Stage | "all">("all");
   const [maxNoticeDays, setMaxNoticeDays] = useState("");
 
+  const cities = useMemo(() => {
+    const set = new Set(db.candidates.map((c) => c.city).filter(Boolean));
+    return Array.from(set).sort();
+  }, [db.candidates]);
+
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const city = cityFilter.trim().toLowerCase();
@@ -132,64 +137,67 @@ export function CandidateDirectoryView() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-brand-teal">
-            Recruiter talent directory
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-            Search candidates
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Filter tenant-scoped candidates by name, role, skills, city, notice period, or stage.
-          </p>
+      {/* Royal-blue delivery-style search & location header */}
+      <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-brand-navy via-brand-royal to-brand-sky p-5 text-white shadow-md sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
+            <MapPin className="h-3.5 w-3.5 text-emerald-300" />
+            <select
+              value={cityFilter}
+              onChange={(e) => setCityFilter(e.target.value)}
+              aria-label="Filter by city"
+              className="bg-transparent text-xs font-semibold text-white focus:outline-none [&>option]:text-slate-900"
+            >
+              <option value="">All locations</option>
+              {cities.map((city) => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge className="border-white/20 bg-white/15 text-xs text-white hover:bg-white/20">
+              <UserCheck className="mr-1 h-3.5 w-3.5" />
+              {rows.length} match{rows.length === 1 ? "" : "es"}
+            </Badge>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={rows.length === 0}
+              onClick={() => void handleExportCsv()}
+              className="bg-white text-brand-navy hover:bg-blue-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
+            </Button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className="w-fit text-xs">
-            <UserCheck className="mr-1 h-3.5 w-3.5" />
-            {rows.length} match{rows.length === 1 ? "" : "es"}
-          </Badge>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={rows.length === 0}
-            onClick={() => void handleExportCsv()}
-          >
-            <Download className="h-3.5 w-3.5" />
-            Export CSV
-          </Button>
-        </div>
-      </div>
 
-      {/* Filters */}
-      <Card>
-        <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+        <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
+          Search candidates
+        </h1>
+        <p className="mt-1 text-sm text-blue-100">
+          Filter tenant-scoped talent by name, skills, location, notice period, or stage.
+        </p>
+
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="relative sm:col-span-2">
+            <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Name, skill, role, job..."
-              className="pl-8"
+              placeholder="Search for candidates, skills or more"
+              className="h-10 rounded-full border-0 bg-white pl-10 text-slate-900 shadow-sm placeholder:text-slate-400"
               aria-label="Search candidates"
-            />
-          </div>
-          <div className="relative">
-            <MapPin className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-            <Input
-              value={cityFilter}
-              onChange={(e) => setCityFilter(e.target.value)}
-              placeholder="City"
-              className="pl-8"
-              aria-label="Filter by city"
             />
           </div>
           <select
             value={stageFilter}
             onChange={(e) => setStageFilter(e.target.value as Stage | "all")}
             aria-label="Filter by pipeline stage"
-            className="h-9 rounded-md border border-input bg-white px-3 text-sm text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-10 rounded-full border-0 bg-white px-4 text-sm font-medium text-slate-800 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
           >
             <option value="all">All stages</option>
             {ALL_STAGES.map((stage) => (
@@ -199,19 +207,19 @@ export function CandidateDirectoryView() {
             ))}
           </select>
           <div className="relative">
-            <Clock className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+            <Clock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
             <Input
               type="number"
               min={0}
               value={maxNoticeDays}
               onChange={(e) => setMaxNoticeDays(e.target.value)}
               placeholder="Max notice (days)"
-              className="pl-8"
+              className="h-10 rounded-full border-0 bg-white pl-10 text-slate-900 shadow-sm placeholder:text-slate-400"
               aria-label="Maximum notice period in days"
             />
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       {/* Results */}
       <Card>

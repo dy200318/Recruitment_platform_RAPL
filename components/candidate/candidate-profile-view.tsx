@@ -6,11 +6,13 @@ import {
   ArrowLeft,
   BadgeCheck,
   Briefcase,
+  Calendar,
   CalendarClock,
   CheckCircle2,
   Clock,
   Download,
   ExternalLink,
+  FileText,
   GraduationCap,
   Languages,
   Mail,
@@ -36,13 +38,23 @@ import { ALL_STAGES, STAGE_META, getAllowedTargets } from "@/lib/rules/stages";
 import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
 import type { Stage } from "@/lib/types";
 import {
+  buildGoogleCalendarUrl,
   buildWhatsAppLink,
   cn,
   formatDateTime,
   formatExperience,
   formatShortDate,
+  getCalendarTileParts,
   getInitials,
 } from "@/lib/utils";
+
+const INTERVIEW_SLOTS = [
+  { id: "10:00", label: "10:00–10:30AM" },
+  { id: "11:30", label: "11:30–12:00PM" },
+  { id: "13:30", label: "1:30–2:00PM" },
+  { id: "14:00", label: "2:00–2:30PM" },
+  { id: "14:30", label: "2:30–3:00PM" },
+] as const;
 
 interface CandidateProfileViewProps {
   candidateId: string;
@@ -59,12 +71,14 @@ export function CandidateProfileView({
     addNote,
     moveStage,
     scheduleInterview,
+    cancelInterview,
     confirmCandidateResume,
     pushToast,
   } = useDemoStore();
   const [noteText, setNoteText] = useState("");
   const [showSchedule, setShowSchedule] = useState(false);
-  const [interviewAtInput, setInterviewAtInput] = useState("");
+  const [interviewDate, setInterviewDate] = useState("2026-12-30");
+  const [selectedSlot, setSelectedSlot] = useState<string>("13:30");
   const [interviewMode, setInterviewMode] = useState<"video" | "phone" | "onsite">("video");
   const [meetingUrl, setMeetingUrl] = useState("");
   const [scheduling, setScheduling] = useState(false);
@@ -138,9 +152,11 @@ export function CandidateProfileView({
     });
   };
 
-  const handleScheduleInterview = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!application || !interviewAtInput) return;
+  const computedSlotIso = `${interviewDate}T${selectedSlot}:00+05:30`;
+
+  const handleScheduleInterview = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!application || !interviewDate) return;
 
     const cleanUrl = meetingUrl.trim();
     if (cleanUrl && !/^https?:\/\//i.test(cleanUrl)) {
@@ -153,8 +169,10 @@ export function CandidateProfileView({
     }
 
     setScheduling(true);
-    const note = `Interview scheduled (${interviewMode})${cleanUrl ? ` — ${cleanUrl}` : ""}`;
-    const res = await scheduleInterview(application.id, interviewAtInput, note);
+    const slotLabel =
+      INTERVIEW_SLOTS.find((s) => s.id === selectedSlot)?.label ?? selectedSlot;
+    const note = `Interview scheduled (${interviewMode}, ${slotLabel} IST)${cleanUrl ? ` — ${cleanUrl}` : ""}`;
+    const res = await scheduleInterview(application.id, computedSlotIso, note);
     setScheduling(false);
 
     if (!res.ok) {
@@ -168,6 +186,22 @@ export function CandidateProfileView({
 
     setShowSchedule(false);
     setMeetingUrl("");
+  };
+
+  const handleCancelInterview = async () => {
+    if (!application) return;
+    setScheduling(true);
+    const res = await cancelInterview(application.id);
+    setScheduling(false);
+    if (!res.ok) {
+      pushToast({
+        title: "Could not cancel interview",
+        description: res.error ?? "Cancellation failed.",
+        variant: "error",
+      });
+      return;
+    }
+    setShowSchedule(false);
   };
 
   const handleStageChange = (nextStage: Stage) => {
@@ -436,46 +470,216 @@ export function CandidateProfileView({
                 </Button>
               </div>
 
-              {showSchedule ? (
-                <form
-                  onSubmit={(e) => void handleScheduleInterview(e)}
-                  className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-slate-50 p-3 sm:grid-cols-4"
-                >
-                  <input
-                    type="datetime-local"
-                    required
-                    value={interviewAtInput}
-                    onChange={(e) => setInterviewAtInput(e.target.value)}
-                    aria-label="Interview date and time"
-                    className="h-8 rounded-md border border-input bg-white px-2 text-xs text-slate-800"
-                  />
-                  <select
-                    value={interviewMode}
-                    onChange={(e) =>
-                      setInterviewMode(
-                        e.target.value as "video" | "phone" | "onsite",
-                      )
-                    }
-                    aria-label="Interview mode"
-                    className="h-8 rounded-md border border-input bg-white px-2 text-xs text-slate-800"
-                  >
-                    <option value="video">Video call</option>
-                    <option value="phone">Phone screen</option>
-                    <option value="onsite">Onsite</option>
-                  </select>
-                  <input
-                    type="url"
-                    value={meetingUrl}
-                    onChange={(e) => setMeetingUrl(e.target.value)}
-                    placeholder="https://meet... (optional)"
-                    aria-label="Meeting link"
-                    className="h-8 rounded-md border border-input bg-white px-2 text-xs text-slate-800"
-                  />
-                  <Button type="submit" size="sm" variant="accent" disabled={scheduling}>
-                    {scheduling ? "Saving..." : "Save slot"}
-                  </Button>
-                </form>
-              ) : null}
+              {showSchedule ? (() => {
+                const activeTileIso = application.interviewAt ?? computedSlotIso;
+                const tile = getCalendarTileParts(activeTileIso);
+                const gcalUrl = buildGoogleCalendarUrl({
+                  title: `${candidate.fullName} — ${job?.title ?? "Job"} Interview`,
+                  startIso: activeTileIso,
+                  durationMinutes: 30,
+                  location: job?.location ?? candidate.city,
+                  details: `Mode: ${interviewMode}${meetingUrl.trim() ? ` | Link: ${meetingUrl.trim()}` : ""}`,
+                });
+                const firstName = candidate.fullName.split(/\s+/)[0] ?? candidate.fullName;
+
+                return (
+                  <div className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+                    <div className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-12">
+                      {/* Left tear-off calendar tile */}
+                      <div className="flex flex-col items-center justify-start lg:col-span-2">
+                        <div className="w-24 overflow-hidden rounded-lg border border-border text-center shadow-sm">
+                          <div className="bg-brand-sky px-2 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
+                            {tile.month}
+                          </div>
+                          <div className="bg-white py-2">
+                            <p className="text-3xl font-extrabold leading-none text-slate-900">
+                              {tile.day}
+                            </p>
+                            <p className="mt-1 text-[11px] font-medium text-slate-500">
+                              {tile.weekday}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Center slot picker */}
+                      <div className="space-y-3 lg:col-span-6">
+                        <div>
+                          <h4 className="text-base font-bold text-slate-900">
+                            {candidate.fullName} — {job?.title ?? "Interview"}
+                          </h4>
+                          <a
+                            href={gcalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-brand-sky hover:underline"
+                          >
+                            <Calendar className="h-3.5 w-3.5" />
+                            Add / View on Google Calendar
+                          </a>
+                        </div>
+
+                        <div className="space-y-2">
+                          <span className="inline-block rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                            Select interview slot (IST)
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {INTERVIEW_SLOTS.map((slot) => (
+                              <button
+                                key={slot.id}
+                                type="button"
+                                onClick={() => setSelectedSlot(slot.id)}
+                                className={cn(
+                                  "rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors",
+                                  selectedSlot === slot.id
+                                    ? "border-brand-navy bg-brand-navy text-white shadow-sm"
+                                    : "border-slate-300 bg-white text-slate-700 hover:border-brand-sky",
+                                )}
+                              >
+                                {slot.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                          <input
+                            type="date"
+                            required
+                            value={interviewDate}
+                            onChange={(e) => setInterviewDate(e.target.value)}
+                            aria-label="Interview date"
+                            className="h-8 rounded-md border border-input bg-white px-2 text-xs text-slate-800"
+                          />
+                          <select
+                            value={interviewMode}
+                            onChange={(e) =>
+                              setInterviewMode(
+                                e.target.value as "video" | "phone" | "onsite",
+                              )
+                            }
+                            aria-label="Interview mode"
+                            className="h-8 rounded-md border border-input bg-white px-2 text-xs text-slate-800"
+                          >
+                            <option value="video">Video call</option>
+                            <option value="phone">Phone screen</option>
+                            <option value="onsite">Onsite</option>
+                          </select>
+                          <input
+                            type="url"
+                            value={meetingUrl}
+                            onChange={(e) => setMeetingUrl(e.target.value)}
+                            placeholder="https://meet... (optional)"
+                            aria-label="Meeting link"
+                            className="h-8 rounded-md border border-input bg-white px-2 text-xs text-slate-800"
+                          />
+                        </div>
+
+                        <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs">
+                          <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">
+                            PDF
+                          </span>
+                          <FileText className="h-3.5 w-3.5 text-slate-400" />
+                          <span className="truncate font-medium text-slate-700">
+                            {parsedResume.fileName}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Right compact Job Post Information box */}
+                      <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs lg:col-span-4">
+                        <p className="font-bold text-slate-900">
+                          Job Post Information
+                        </p>
+                        <dl className="mt-2 space-y-1 text-slate-600">
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Title</dt>
+                            <dd className="truncate text-right font-medium text-slate-800">
+                              {job?.title ?? "—"}
+                            </dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Location</dt>
+                            <dd className="truncate text-right font-medium text-slate-800">
+                              {job?.location ?? candidate.city}
+                            </dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Compensation</dt>
+                            <dd className="truncate text-right font-medium text-slate-800">
+                              {job?.compensation || candidate.expectedCtc || "—"}
+                            </dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Experience</dt>
+                            <dd className="font-medium text-slate-800">
+                              {formatExperience(candidate.expMonths)}
+                            </dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Education</dt>
+                            <dd className="truncate text-right font-medium text-slate-800">
+                              {parsedResume.education[0]?.degree ?? "—"}
+                            </dd>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <dt className="text-slate-400">Category</dt>
+                            <dd className="font-medium text-slate-800">
+                              {job?.category ?? "—"}
+                            </dd>
+                          </div>
+                        </dl>
+                      </div>
+                    </div>
+
+                    {/* Action strip + accessible WhatsApp chat CTA */}
+                    <div className="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/60 p-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <p className="text-xs leading-relaxed text-slate-700">
+                          Hi! <strong>{candidate.fullName}</strong> applied for{" "}
+                          <strong>{job?.title ?? "this role"}</strong>
+                          {candidate.expectedCtc
+                            ? ` (expected pay: ${candidate.expectedCtc})`
+                            : ""}
+                          .
+                        </p>
+                        <div className="flex shrink-0 flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="accent"
+                            disabled={scheduling}
+                            onClick={() => void handleScheduleInterview()}
+                          >
+                            {scheduling ? "Saving..." : "Schedule Interview"}
+                          </Button>
+                          {application.interviewAt ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="destructive"
+                              disabled={scheduling}
+                              onClick={() => void handleCancelInterview()}
+                            >
+                              Cancel Interview
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      <a
+                        href={whatsAppUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex w-full items-center justify-center gap-2 rounded-lg border border-amber-300 bg-amber-100 px-4 py-2 text-xs font-bold text-amber-950 transition-colors hover:bg-amber-200"
+                      >
+                        <MessageCircle className="h-4 w-4 text-emerald-700" />
+                        Chat with {firstName} on WhatsApp →
+                      </a>
+                    </div>
+                  </div>
+                );
+              })() : null}
             </div>
           ) : null}
         </CardContent>

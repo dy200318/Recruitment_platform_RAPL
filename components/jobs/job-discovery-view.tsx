@@ -102,6 +102,11 @@ export function JobDiscoveryView() {
     return ["all", ...Array.from(set).sort()];
   }, [allJobs]);
 
+  const locations = useMemo(() => {
+    const set = new Set(allJobs.map((j) => j.location).filter(Boolean));
+    return Array.from(set).sort();
+  }, [allJobs]);
+
   const filteredJobs = useMemo(() => {
     const q = query.trim().toLowerCase();
     const loc = locationFilter.trim().toLowerCase();
@@ -146,51 +151,53 @@ export function JobDiscoveryView() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-brand-teal">
-            Job discovery
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-            Open roles
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Search open mandates by role, skill, category, or location.
-          </p>
+      {/* Royal-blue delivery-style search & location header */}
+      <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-brand-navy via-brand-royal to-brand-sky p-5 text-white shadow-md sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
+            <MapPin className="h-3.5 w-3.5 text-emerald-300" />
+            <select
+              value={locationFilter}
+              onChange={(e) => setLocationFilter(e.target.value)}
+              aria-label="Filter by location"
+              className="bg-transparent text-xs font-semibold text-white focus:outline-none [&>option]:text-slate-900"
+            >
+              <option value="">All locations</option>
+              {locations.map((loc) => (
+                <option key={loc} value={loc}>
+                  {loc}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Badge className="border-white/20 bg-white/15 text-xs text-white hover:bg-white/20">
+            {filteredJobs.length} open role{filteredJobs.length === 1 ? "" : "s"}
+          </Badge>
         </div>
-        <Badge variant="outline" className="w-fit text-xs">
-          {filteredJobs.length} open role{filteredJobs.length === 1 ? "" : "s"}
-        </Badge>
-      </div>
 
-      {/* Filters */}
-      <Card>
-        <CardContent className="grid grid-cols-1 gap-3 p-4 md:grid-cols-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+        <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
+          Find your next opportunity
+        </h1>
+        <p className="mt-1 text-sm text-blue-100">
+          Search open mandates by role, skill, category, or hiring partner.
+        </p>
+
+        <div className="mt-4 grid grid-cols-1 gap-2.5 md:grid-cols-3">
+          <div className="relative md:col-span-2">
+            <Search className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Role, summary, or client..."
-              className="pl-8"
+              placeholder="Search for roles, skills or hiring partners"
+              className="h-10 rounded-full border-0 bg-white pl-10 text-slate-900 shadow-sm placeholder:text-slate-400"
               aria-label="Search open jobs"
-            />
-          </div>
-          <div className="relative">
-            <MapPin className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-            <Input
-              value={locationFilter}
-              onChange={(e) => setLocationFilter(e.target.value)}
-              placeholder="Location (e.g. Germany, Pune)"
-              className="pl-8"
-              aria-label="Filter by location"
             />
           </div>
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             aria-label="Filter by category"
-            className="h-9 rounded-md border border-input bg-white px-3 text-sm text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-10 rounded-full border-0 bg-white px-4 text-sm font-medium text-slate-800 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
           >
             {categories.map((cat) => (
               <option key={cat} value={cat}>
@@ -198,8 +205,8 @@ export function JobDiscoveryView() {
               </option>
             ))}
           </select>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
       {/* Listings */}
       {loadingPublic ? (

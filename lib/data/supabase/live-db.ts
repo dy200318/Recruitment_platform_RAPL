@@ -789,7 +789,7 @@ export async function insertParsedResumeLive(
 export async function scheduleInterviewLive(
   accessToken: string,
   applicationId: string,
-  scheduledAtIso: string,
+  scheduledAtIso: string | null,
 ) {
   return sbPatch<DbApplication[]>(
     `applications?id=eq.${applicationId}`,

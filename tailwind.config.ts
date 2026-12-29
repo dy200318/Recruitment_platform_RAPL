@@ -44,9 +44,10 @@ const config: Config = {
           foreground: "hsl(var(--card-foreground))",
         },
         brand: {
-          navy: "#0f2b46",
-          teal: "#0f766e",
-          sky: "#0369a1",
+          navy: "#2b3f96",
+          royal: "#354cb0",
+          teal: "#15803d",
+          sky: "#1d6fe2",
         },
       },
       borderRadius: {

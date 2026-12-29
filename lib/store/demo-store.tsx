@@ -158,6 +158,9 @@ interface DemoStoreValue {
     scheduledAtIso: string,
     summaryNote?: string,
   ) => Promise<{ ok: boolean; error?: string }>;
+  cancelInterview: (
+    applicationId: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
   confirmCandidateResume: (candidateId: string) => void;
   uploadCandidateResume: (
     candidateId: string,
@@ -940,6 +943,48 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     [addNote, isLiveSupabase, pushToast, refreshLiveData],
   );
 
+  const cancelInterview = useCallback(
+    async (
+      applicationId: string,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      setDb((prev) => ({
+        ...prev,
+        applications: prev.applications.map((app) =>
+          app.id === applicationId ? { ...app, interviewAt: undefined } : app,
+        ),
+      }));
+      addNote(applicationId, "Interview cancelled");
+
+      if (isLiveSupabase) {
+        const token = getAccessToken();
+        if (!token) {
+          return { ok: false, error: "Sign in as a recruiter first." };
+        }
+        try {
+          await scheduleInterviewLive(token, applicationId, null);
+          await refreshLiveData();
+        } catch (err) {
+          void refreshLiveData();
+          return {
+            ok: false,
+            error:
+              err instanceof Error
+                ? err.message
+                : "Could not cancel interview.",
+          };
+        }
+      }
+
+      pushToast({
+        title: "Interview cancelled",
+        description: "Slot cleared from the candidate timeline and Today list.",
+        variant: "default",
+      });
+      return { ok: true };
+    },
+    [addNote, isLiveSupabase, pushToast, refreshLiveData],
+  );
+
   const confirmCandidateResume = useCallback(
     (candidateId: string) => {
       setDb((prev) => applyConfirmCandidateResume(prev, candidateId));
@@ -1210,6 +1255,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       addNote,
       applyToJob,
       scheduleInterview,
+      cancelInterview,
       confirmCandidateResume,
       uploadCandidateResume,
       updateCandidateProfile,
@@ -1248,6 +1294,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       addNote,
       applyToJob,
       scheduleInterview,
+      cancelInterview,
       confirmCandidateResume,
       uploadCandidateResume,
       updateCandidateProfile,

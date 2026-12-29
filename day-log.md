@@ -139,3 +139,14 @@
   - Added live duplicate-email alert in `components/pipeline/add-candidate-modal.tsx` linking to existing candidate profiles
   - Added **Team members & roles** overview card on `/admin`
   - Added `tests/phase5-features.test.ts` and updated `docs/stage-b-activation.md`
+
+## 29 Dec 2026 — Phase 6 (Reference UX Direction: Royal-Blue Theme, Hiring Order Tracker & Calendar Picker)
+**Done when:** Royal-blue / crisp-white palette applied, `/s/[token]` upgraded to Hiring Order 4-step tracker with Card/Table views + bulk confirm (keeping phone/expected pay strictly hidden on unauthenticated public links), calendar tear-off interview picker + slot chips + Google Calendar URL live, location/search hero headers added, and lint/tests/types/both builds pass.
+
+- **Done:**
+  - Updated `app/globals.css` & `tailwind.config.ts` to royal-blue (`#2b3f96` / `#354cb0` / `#1d6fe2`) + emerald (`#15803d`) + crisp cool-white canvas
+  - Added `getCalendarTileParts`, `buildGoogleCalendarUrl`, `formatHiringCode`, and `formatExpiryCountdown` in `lib/utils.ts` + `tests/phase6-ui-helpers.test.ts`
+  - Upgraded `components/shortlist/shortlist-view.tsx` with royal-blue Hiring Order hero, 4-step progress tracker, hydration-safe expiry countdown, `Cards` / `Table` view toggle, PDF chip, `Confirm all pending →` bulk action, and strict privacy gating (`Expected pay` & `CALL` shown only on authenticated store views)
+  - Upgraded `components/candidate/candidate-profile-view.tsx` with tear-off calendar tile, 1-click IST slot chips, `Add / View on Google Calendar` link, Job Post Information box, `Schedule Interview` / `Cancel Interview` (`cancelInterview` added in `demo-store.tsx` + nullable `scheduleInterviewLive`), and amber WhatsApp chat bar
+  - Upgraded `/jobs` and `/candidates` with royal-blue location dropdown + rounded search hero bars
+  - Also fixed `Unexpected end of JSON input` on Supabase `Prefer: return=minimal` responses (`24bc0a0` pushed earlier)

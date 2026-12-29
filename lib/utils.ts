@@ -69,3 +69,80 @@ export function buildWhatsAppLink(phone: string, message?: string): string {
   const base = `https://wa.me/${digits}`;
   return message ? `${base}?text=${encodeURIComponent(message)}` : base;
 }
+
+const CALENDAR_MONTH_FMT = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  timeZone: DISPLAY_TIMEZONE,
+});
+
+const CALENDAR_WEEKDAY_FMT = new Intl.DateTimeFormat("en-US", {
+  weekday: "long",
+  timeZone: DISPLAY_TIMEZONE,
+});
+
+const CALENDAR_DAY_FMT = new Intl.DateTimeFormat("en-US", {
+  day: "numeric",
+  timeZone: DISPLAY_TIMEZONE,
+});
+
+export function getCalendarTileParts(isoDate: string): {
+  month: string;
+  day: string;
+  weekday: string;
+} {
+  const d = new Date(isoDate);
+  if (Number.isNaN(d.getTime())) {
+    return { month: "Date", day: "—", weekday: "TBD" };
+  }
+  return {
+    month: CALENDAR_MONTH_FMT.format(d),
+    day: CALENDAR_DAY_FMT.format(d),
+    weekday: CALENDAR_WEEKDAY_FMT.format(d),
+  };
+}
+
+function toGoogleCalendarStamp(date: Date): string {
+  return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+}
+
+export function buildGoogleCalendarUrl(input: {
+  title: string;
+  startIso: string;
+  durationMinutes?: number;
+  location?: string;
+  details?: string;
+}): string {
+  const start = new Date(input.startIso);
+  if (Number.isNaN(start.getTime())) {
+    return "https://calendar.google.com/calendar/";
+  }
+  const durationMs = Math.max(15, input.durationMinutes ?? 30) * 60 * 1000;
+  const end = new Date(start.getTime() + durationMs);
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: input.title,
+    dates: `${toGoogleCalendarStamp(start)}/${toGoogleCalendarStamp(end)}`,
+  });
+  if (input.location?.trim()) params.set("location", input.location.trim());
+  if (input.details?.trim()) params.set("details", input.details.trim());
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+export function formatHiringCode(tokenOrId: string): string {
+  const cleaned = tokenOrId.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const suffix = cleaned.slice(-6).padStart(5, "0");
+  return `RA-${suffix}`;
+}
+
+export function formatExpiryCountdown(
+  expiresAtIso: string,
+  nowMs: number = Date.now(),
+): string {
+  const expiresMs = new Date(expiresAtIso).getTime();
+  if (Number.isNaN(expiresMs)) return "Active link";
+  const diffHours = Math.ceil((expiresMs - nowMs) / (1000 * 60 * 60));
+  if (diffHours <= 0) return "Expired";
+  if (diffHours <= 48) return `Expires in ${diffHours} hr${diffHours === 1 ? "" : "s"}`;
+  const diffDays = Math.ceil(diffHours / 24);
+  return `Expires in ${diffDays} days`;
+}
