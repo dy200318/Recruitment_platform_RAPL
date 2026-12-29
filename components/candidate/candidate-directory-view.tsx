@@ -5,11 +5,13 @@ import Link from "next/link";
 import {
   ArrowUpRight,
   Clock,
+  Download,
   MapPin,
   Search,
   UserCheck,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -18,13 +20,22 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { insertAuditLogLive } from "@/lib/data/supabase/live-db";
+import { buildCandidatesCsv } from "@/lib/rules/csv";
 import { ALL_STAGES, STAGE_META } from "@/lib/rules/stages";
-import { useDemoStore } from "@/lib/store/demo-store";
+import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
 import type { Stage } from "@/lib/types";
 import { cn, formatExperience, getInitials } from "@/lib/utils";
 
 export function CandidateDirectoryView() {
-  const { db, isLiveSupabase, liveStatus } = useDemoStore();
+  const {
+    db,
+    isLiveSupabase,
+    liveStatus,
+    liveAgencyId,
+    liveRecruiterName,
+    pushToast,
+  } = useDemoStore();
   const [query, setQuery] = useState("");
   const [cityFilter, setCityFilter] = useState("");
   const [stageFilter, setStageFilter] = useState<Stage | "all">("all");
@@ -70,6 +81,55 @@ export function CandidateDirectoryView() {
       });
   }, [db.candidates, db.applications, db.jobs, query, cityFilter, stageFilter, maxNoticeDays]);
 
+  const handleExportCsv = async () => {
+    const csv = buildCandidatesCsv(
+      rows.map(({ candidate, application, job }) => ({
+        fullName: candidate.fullName,
+        currentRole: candidate.currentRole,
+        city: candidate.city,
+        expMonths: candidate.expMonths,
+        noticeDays: candidate.noticeDays,
+        stage: application ? STAGE_META[application.stage].label : "—",
+        jobTitle: job?.title ?? "—",
+        skills: candidate.skills,
+      })),
+    );
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `candidates-export-${rows.length}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    if (isLiveSupabase && liveAgencyId) {
+      const token =
+        typeof window !== "undefined"
+          ? window.localStorage.getItem(LIVE_TOKEN_KEY)
+          : null;
+      if (token) {
+        try {
+          await insertAuditLogLive(token, {
+            agencyId: liveAgencyId,
+            actorName: liveRecruiterName ?? "Recruiter",
+            action: "candidate.export_csv",
+            resourceType: "candidate_directory",
+            resourceId: "filtered",
+            metadata: { rowCount: rows.length },
+          });
+        } catch {
+          // Do not block export if audit write fails transiently.
+        }
+      }
+    }
+
+    pushToast({
+      title: "CSV exported",
+      description: `${rows.length} candidate row(s) downloaded safely (formula-safe quoting, no private contact details).`,
+      variant: "success",
+    });
+  };
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
@@ -84,10 +144,22 @@ export function CandidateDirectoryView() {
             Filter tenant-scoped candidates by name, role, skills, city, notice period, or stage.
           </p>
         </div>
-        <Badge variant="outline" className="w-fit text-xs">
-          <UserCheck className="mr-1 h-3.5 w-3.5" />
-          {rows.length} match{rows.length === 1 ? "" : "es"}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className="w-fit text-xs">
+            <UserCheck className="mr-1 h-3.5 w-3.5" />
+            {rows.length} match{rows.length === 1 ? "" : "es"}
+          </Badge>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={rows.length === 0}
+            onClick={() => void handleExportCsv()}
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export CSV
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}

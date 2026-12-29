@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Loader2, UserPlus, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { AlertTriangle, Loader2, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useDemoStore } from "@/lib/store/demo-store";
@@ -17,7 +18,7 @@ export function AddCandidateModal({
   jobTitle,
   onClose,
 }: AddCandidateModalProps) {
-  const { createCandidate } = useDemoStore();
+  const { db, createCandidate } = useDemoStore();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -31,6 +32,14 @@ export function AddCandidateModal({
     expectedCtc: "",
     skills: "",
   });
+
+  const duplicateCandidate = useMemo(() => {
+    const email = form.email.trim().toLowerCase();
+    if (!email || !email.includes("@")) return null;
+    return (
+      db.candidates.find((c) => c.email.trim().toLowerCase() === email) ?? null
+    );
+  }, [db.candidates, form.email]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -195,6 +204,26 @@ export function AddCandidateModal({
               placeholder="ICU Care, German B2, ACLS"
             />
           </div>
+
+          {duplicateCandidate ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+            >
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+              <span>
+                A candidate with this email already exists:{" "}
+                <Link
+                  href={`/candidates/${duplicateCandidate.id}`}
+                  onClick={onClose}
+                  className="font-semibold underline"
+                >
+                  {duplicateCandidate.fullName}
+                </Link>
+                . Submitting may create a duplicate error.
+              </span>
+            </div>
+          ) : null}
 
           {error ? (
             <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">

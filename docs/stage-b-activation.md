@@ -29,6 +29,9 @@ All route wrappers are already written and typechecked in `templates/stage-b-api
   - `POST /api/v1/resumes/upload-url` → `handleResumeUploadCheck` + signed URL
   - `POST /api/v1/shortlists/[token]/decisions` → `handleSubmitShortlistDecisions`
   - `POST /api/v1/interviews` → `validateInterviewSchedule` + `public.interviews` insert
+  - `GET /api/v1/jobs` → `listOpenJobsRemote`
+  - `POST /api/v1/jobs/[id]/applications` → authenticated candidate apply (`Idempotency-Key` + `UNIQUE (job_id, candidate_id)`)
+  - `GET` / `PATCH /api/v1/candidates/me` → self-only profile read/update (field whitelisted)
 - **Backward-compatible pilot aliases:**
   - `applications/move/route.ts`
   - `resumes/upload-url/route.ts`

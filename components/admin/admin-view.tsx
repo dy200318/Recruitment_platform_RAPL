@@ -481,6 +481,51 @@ export function AdminView() {
         </Card>
       </div>
 
+      {/* Recruiter Team & Roles */}
+      <Card>
+        <CardHeader className="border-b border-border pb-4">
+          <CardTitle>Team members &amp; roles ({db.recruiters.length})</CardTitle>
+          <CardDescription>
+            Tenant-scoped recruiter membership and assigned open mandate counts.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2">
+          {db.recruiters.map((rec) => {
+            const jobCount = db.jobs.filter(
+              (j) => j.assignedRecruiterId === rec.id,
+            ).length;
+            return (
+              <div
+                key={rec.id}
+                className="flex items-center justify-between gap-3 rounded-lg border border-border bg-slate-50/70 p-3"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-navy text-xs font-bold text-white">
+                    {rec.initials}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-slate-900">
+                      {rec.fullName}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {rec.email}
+                    </p>
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <Badge variant="accent" className="capitalize">
+                    {rec.role}
+                  </Badge>
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    {jobCount} mandate{jobCount === 1 ? "" : "s"}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+        </CardContent>
+      </Card>
+
       {/* Audit log */}
       <Card>
         <CardHeader className="border-b border-border pb-4">

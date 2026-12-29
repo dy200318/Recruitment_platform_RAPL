@@ -20,6 +20,45 @@ export function extractBearerToken(
   return token.length > 0 ? token : null;
 }
 
+export function extractIdempotencyKey(
+  rawHeader: string | null | undefined,
+): string | null {
+  if (!rawHeader) return null;
+  const trimmed = rawHeader.trim();
+  if (!trimmed || trimmed.length > 128) return null;
+  return /^[A-Za-z0-9._:-]+$/.test(trimmed) ? trimmed : null;
+}
+
+export function whitelistCandidateMePatch(
+  raw: Record<string, unknown>,
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  if (typeof raw.fullName === "string" && raw.fullName.trim()) {
+    patch.full_name = raw.fullName.trim();
+  }
+  if (typeof raw.currentTitle === "string") {
+    patch.current_title = raw.currentTitle.trim();
+  }
+  if (typeof raw.city === "string") {
+    patch.city = raw.city.trim();
+  }
+  if (raw.noticeDays !== undefined) {
+    const n = Math.round(Number(raw.noticeDays));
+    if (Number.isFinite(n) && n >= 0) patch.notice_days = n;
+  }
+  if (typeof raw.expectedCtc === "string") {
+    patch.expected_ctc = raw.expectedCtc.trim();
+  }
+  if (Array.isArray(raw.skills)) {
+    patch.skills = raw.skills
+      .filter((s): s is string => typeof s === "string")
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 30);
+  }
+  return patch;
+}
+
 export function apiJson(data: unknown, status = 200): Response {
   return Response.json(data, {
     status,

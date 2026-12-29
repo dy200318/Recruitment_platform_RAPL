@@ -127,3 +127,15 @@
   - Built `/admin` (`app/admin/page.tsx`, `components/admin/admin-view.tsx`) and linked in `components/shell/sidebar.tsx` for recruiter role
   - Added `tests/load/baseline.k6.js`, `scripts/smoke-check.mjs`, `docs/runbook.md`, and `tests/phase4-services.test.ts`
 - **Manual dashboard steps remaining:** Enable **Leaked Password Protection** and **MFA** (for `admin`/`lead` recruiters) in Supabase Auth settings; optionally configure `RESEND_API_KEY` + `SMTP_FROM` on Render for live emails.
+- **Deployed & verified:** Pushed `8d107a7` (`main`), Render live (`https://recruitment-platform-rapl.onrender.com`), `scripts/smoke-check.mjs` passed **7/7 routes (HTTP 200)**, and manual walkthrough completed on 29 Dec 2026.
+
+## 29 Dec 2026 — Phase 5 (Remaining `/api/v1`, Audited CSV Export, Duplicate Guard & Team View)
+**Done when:** Remaining `/api/v1` templates (`jobs`, `jobs/[id]/applications`, `candidates/me`), formula-safe audited CSV export, duplicate-email guard, recruiter team view, tests, lint, typecheck, and both builds pass.
+
+- **Done:**
+  - Added `/api/v1` templates: `jobs/route.ts`, `jobs/[id]/applications/route.ts` (`Idempotency-Key` + `409 DUPLICATE_APPLICATION`), and `candidates/me/route.ts` (`GET`/`PATCH` with strict field whitelist)
+  - Added `extractIdempotencyKey()` and `whitelistCandidateMePatch()` in `lib/server/http.ts`
+  - Added formula-injection-safe CSV builder in `lib/rules/csv.ts` and wired audited **Export CSV** on `/candidates` (logs `candidate.export_csv` to `audit_logs`, omits private email/phone columns)
+  - Added live duplicate-email alert in `components/pipeline/add-candidate-modal.tsx` linking to existing candidate profiles
+  - Added **Team members & roles** overview card on `/admin`
+  - Added `tests/phase5-features.test.ts` and updated `docs/stage-b-activation.md`
