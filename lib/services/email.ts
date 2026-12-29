@@ -119,15 +119,70 @@ export function isSmtpConfigured(
   );
 }
 
+export function isResendConfigured(
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  return Boolean(env.RESEND_API_KEY?.trim() && env.SMTP_FROM?.trim());
+}
+
 /**
- * Preview-safe dispatch stub for Stage B.
- * Returns `mode: "preview"` when SMTP env vars are blank so local/CI flows never fail.
- * Swap transport implementation to nodemailer/Resend once SMTP credentials are set.
+ * Preview-safe email dispatch adapter for Stage B.
+ * - Uses Resend HTTPS API when `RESEND_API_KEY` + `SMTP_FROM` are configured
+ *   (zero extra npm dependencies, works on Node & Edge runtimes).
+ * - Returns `mode: "configured"` when raw `SMTP_HOST` + `SMTP_FROM` are set
+ *   (swap in nodemailer if deploying with direct TCP SMTP).
+ * - Returns `mode: "preview"` when blank so local/CI tests never fail.
  */
 export async function queueEmailPreviewOrSend(
   message: EmailMessage,
   env: Record<string, string | undefined> = process.env,
-): Promise<{ ok: true; mode: "preview" | "configured"; message: EmailMessage }> {
+  fetchImpl: typeof fetch = fetch,
+): Promise<{
+  ok: boolean;
+  mode: "sent" | "preview" | "configured" | "error";
+  message: EmailMessage;
+  providerId?: string;
+  error?: string;
+}> {
+  if (isResendConfigured(env)) {
+    try {
+      const response = await fetchImpl("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${env.RESEND_API_KEY!.trim()}`,
+        },
+        body: JSON.stringify({
+          from: env.SMTP_FROM!.trim(),
+          to: [message.to],
+          subject: message.subject,
+          text: message.text,
+          html: message.html,
+        }),
+      });
+
+      if (!response.ok) {
+        const body = await response.text();
+        return {
+          ok: false,
+          mode: "error",
+          message,
+          error: `Email send failed (${response.status}): ${body}`,
+        };
+      }
+
+      const data = (await response.json()) as { id?: string };
+      return { ok: true, mode: "sent", message, providerId: data.id };
+    } catch (err) {
+      return {
+        ok: false,
+        mode: "error",
+        message,
+        error: err instanceof Error ? err.message : "Email dispatch failed.",
+      };
+    }
+  }
+
   if (!isSmtpConfigured(env)) {
     return { ok: true, mode: "preview", message };
   }

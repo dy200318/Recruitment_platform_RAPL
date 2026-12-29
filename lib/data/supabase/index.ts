@@ -143,6 +143,32 @@ export async function submitShortlistDecisionsRemote(
   });
 }
 
+export interface PublicOpenJob {
+  id: string;
+  title: string;
+  category: string;
+  location: string;
+  openings: number;
+  compensation: string;
+  summary: string;
+  clientName: string;
+  createdAt: string;
+}
+
+export async function listOpenJobsRemote(params?: {
+  query?: string;
+  location?: string;
+  category?: string;
+  limit?: number;
+}): Promise<PublicOpenJob[]> {
+  return rpcRequest<PublicOpenJob[]>("list_open_jobs", {
+    p_query: params?.query?.trim() || null,
+    p_location: params?.location?.trim() || null,
+    p_category: params?.category?.trim() || null,
+    p_limit: params?.limit ?? 25,
+  });
+}
+
 export async function recordConsentRemote(input: ConsentRemoteInput) {
   const validation = validateConsentRecord({
     accepted: input.accepted,

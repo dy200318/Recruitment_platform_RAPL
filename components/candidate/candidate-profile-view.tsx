@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   BadgeCheck,
   Briefcase,
+  CalendarClock,
   CheckCircle2,
   Clock,
   Download,
@@ -57,10 +58,16 @@ export function CandidateProfileView({
     isLiveSupabase,
     addNote,
     moveStage,
+    scheduleInterview,
     confirmCandidateResume,
     pushToast,
   } = useDemoStore();
   const [noteText, setNoteText] = useState("");
+  const [showSchedule, setShowSchedule] = useState(false);
+  const [interviewAtInput, setInterviewAtInput] = useState("");
+  const [interviewMode, setInterviewMode] = useState<"video" | "phone" | "onsite">("video");
+  const [meetingUrl, setMeetingUrl] = useState("");
+  const [scheduling, setScheduling] = useState(false);
 
   const candidate = db.candidates.find((c) => c.id === candidateId);
   const application = db.applications.find((a) => a.candidateId === candidateId);
@@ -129,6 +136,38 @@ export function CandidateProfileView({
       description: `Saved to ${candidate.fullName}'s timeline (in memory).`,
       variant: "success",
     });
+  };
+
+  const handleScheduleInterview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!application || !interviewAtInput) return;
+
+    const cleanUrl = meetingUrl.trim();
+    if (cleanUrl && !/^https?:\/\//i.test(cleanUrl)) {
+      pushToast({
+        title: "Invalid meeting link",
+        description: "Meeting URL must start with http:// or https://.",
+        variant: "error",
+      });
+      return;
+    }
+
+    setScheduling(true);
+    const note = `Interview scheduled (${interviewMode})${cleanUrl ? ` — ${cleanUrl}` : ""}`;
+    const res = await scheduleInterview(application.id, interviewAtInput, note);
+    setScheduling(false);
+
+    if (!res.ok) {
+      pushToast({
+        title: "Could not schedule interview",
+        description: res.error ?? "Please check the selected date and time.",
+        variant: "error",
+      });
+      return;
+    }
+
+    setShowSchedule(false);
+    setMeetingUrl("");
   };
 
   const handleStageChange = (nextStage: Stage) => {
@@ -349,33 +388,94 @@ export function CandidateProfileView({
             </div>
           </div>
 
-          {/* Quick stage control */}
+          {/* Quick stage control & interview scheduler */}
           {application ? (
-            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-              <span className="text-xs font-medium text-slate-500">
-                Pipeline stage:
-              </span>
-              <select
-                value={application.stage}
-                onChange={(e) => handleStageChange(e.target.value as Stage)}
-                aria-label="Change candidate stage"
-                className="h-8 rounded-md border border-border bg-white px-2.5 text-xs font-medium text-slate-800 focus:border-brand-navy focus:outline-none"
-              >
-                {ALL_STAGES.map((stage) => {
-                  const allowed =
-                    stage === application.stage ||
-                    allowedTargets.includes(stage);
-                  return (
-                    <option key={stage} value={stage}>
-                      {STAGE_META[stage].label}
-                      {!allowed ? " (blocked)" : ""}
-                    </option>
-                  );
-                })}
-              </select>
-              <span className="text-[11px] text-muted-foreground">
-                Entered {formatShortDate(application.stageEnteredAt)} • v{application.version}
-              </span>
+            <div className="mt-4 space-y-3 border-t border-slate-100 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-slate-500">
+                    Pipeline stage:
+                  </span>
+                  <select
+                    value={application.stage}
+                    onChange={(e) => handleStageChange(e.target.value as Stage)}
+                    aria-label="Change candidate stage"
+                    className="h-8 rounded-md border border-border bg-white px-2.5 text-xs font-medium text-slate-800 focus:border-brand-navy focus:outline-none"
+                  >
+                    {ALL_STAGES.map((stage) => {
+                      const allowed =
+                        stage === application.stage ||
+                        allowedTargets.includes(stage);
+                      return (
+                        <option key={stage} value={stage}>
+                          {STAGE_META[stage].label}
+                          {!allowed ? " (blocked)" : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  <span className="text-[11px] text-muted-foreground">
+                    Entered {formatShortDate(application.stageEnteredAt)} • v{application.version}
+                  </span>
+                  {application.interviewAt ? (
+                    <Badge variant="warning" className="text-[11px]">
+                      <CalendarClock className="mr-1 h-3 w-3" />
+                      {formatDateTime(application.interviewAt)}
+                    </Badge>
+                  ) : null}
+                </div>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowSchedule((prev) => !prev)}
+                >
+                  <CalendarClock className="h-3.5 w-3.5" />
+                  {application.interviewAt ? "Reschedule" : "Schedule interview"}
+                </Button>
+              </div>
+
+              {showSchedule ? (
+                <form
+                  onSubmit={(e) => void handleScheduleInterview(e)}
+                  className="grid grid-cols-1 gap-2 rounded-lg border border-border bg-slate-50 p-3 sm:grid-cols-4"
+                >
+                  <input
+                    type="datetime-local"
+                    required
+                    value={interviewAtInput}
+                    onChange={(e) => setInterviewAtInput(e.target.value)}
+                    aria-label="Interview date and time"
+                    className="h-8 rounded-md border border-input bg-white px-2 text-xs text-slate-800"
+                  />
+                  <select
+                    value={interviewMode}
+                    onChange={(e) =>
+                      setInterviewMode(
+                        e.target.value as "video" | "phone" | "onsite",
+                      )
+                    }
+                    aria-label="Interview mode"
+                    className="h-8 rounded-md border border-input bg-white px-2 text-xs text-slate-800"
+                  >
+                    <option value="video">Video call</option>
+                    <option value="phone">Phone screen</option>
+                    <option value="onsite">Onsite</option>
+                  </select>
+                  <input
+                    type="url"
+                    value={meetingUrl}
+                    onChange={(e) => setMeetingUrl(e.target.value)}
+                    placeholder="https://meet... (optional)"
+                    aria-label="Meeting link"
+                    className="h-8 rounded-md border border-input bg-white px-2 text-xs text-slate-800"
+                  />
+                  <Button type="submit" size="sm" variant="accent" disabled={scheduling}>
+                    {scheduling ? "Saving..." : "Save slot"}
+                  </Button>
+                </form>
+              ) : null}
             </div>
           ) : null}
         </CardContent>

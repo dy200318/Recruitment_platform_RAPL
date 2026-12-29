@@ -29,6 +29,7 @@ import {
 } from "@/lib/data/supabase";
 import {
   addNoteLive,
+  applyToJobLive,
   confirmResumeLive,
   createCandidateLive,
   createJobLive,
@@ -37,6 +38,7 @@ import {
   insertParsedResumeLive,
   markAllNotificationsReadLive,
   markNotificationReadLive,
+  scheduleInterviewLive,
   updateCandidateProfileLive,
   uploadResumeFileLive,
   type LiveIdMaps,
@@ -146,6 +148,15 @@ interface DemoStoreValue {
     updates: ShortlistDecisionUpdate[],
   ) => void;
   addNote: (applicationId: string, body: string) => void;
+  applyToJob: (
+    jobId: string,
+    candidateId: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  scheduleInterview: (
+    applicationId: string,
+    scheduledAtIso: string,
+    summaryNote?: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
   confirmCandidateResume: (candidateId: string) => void;
   uploadCandidateResume: (
     candidateId: string,
@@ -785,6 +796,146 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     ],
   );
 
+  const applyToJob = useCallback(
+    async (
+      jobId: string,
+      candidateId: string,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const exists = db.applications.some(
+        (a) => a.jobId === jobId && a.candidateId === candidateId,
+      );
+      if (exists) {
+        return {
+          ok: false,
+          error: "You have already applied to this position.",
+        };
+      }
+
+      if (!isLiveSupabase) {
+        const now = new Date().toISOString();
+        const appId = `app-${Date.now()}`;
+        setDb((prev) => ({
+          ...prev,
+          applications: [
+            {
+              id: appId,
+              jobId,
+              candidateId,
+              stage: "sourced",
+              stageEnteredAt: now,
+              version: 1,
+              history: [
+                {
+                  id: `hist-${appId}-1`,
+                  applicationId: appId,
+                  fromStage: null,
+                  toStage: "sourced",
+                  changedBy: "Candidate (Portal)",
+                  at: now,
+                  note: "Applied via job discovery (in memory).",
+                },
+              ],
+              notes: [],
+            },
+            ...prev.applications,
+          ],
+        }));
+        pushToast({
+          title: "Application submitted (demo)",
+          description: "Visible immediately on the recruiter pipeline board.",
+          variant: "success",
+        });
+        return { ok: true };
+      }
+
+      const token = getAccessToken();
+      const jobUuid = liveMeta?.jobUuidBySlug[jobId];
+      if (!token || !liveMeta?.agencyId || !jobUuid) {
+        return {
+          ok: false,
+          error: "Sign in to submit an application in live mode.",
+        };
+      }
+
+      try {
+        await applyToJobLive(token, {
+          agencyId: liveMeta.agencyId,
+          jobUuid,
+          candidateId,
+          changedBy: liveMeta.currentRecruiterName || "Candidate",
+        });
+        await refreshLiveData();
+        pushToast({
+          title: "Application submitted",
+          description: "Your application has been recorded in Supabase.",
+          variant: "success",
+        });
+        return { ok: true };
+      } catch (err) {
+        const raw =
+          err instanceof Error ? err.message : "Could not submit application.";
+        const friendly = raw.includes("23505")
+          ? "You have already applied to this position."
+          : raw;
+        return { ok: false, error: friendly };
+      }
+    },
+    [db.applications, isLiveSupabase, liveMeta, pushToast, refreshLiveData],
+  );
+
+  const scheduleInterview = useCallback(
+    async (
+      applicationId: string,
+      scheduledAtIso: string,
+      summaryNote?: string,
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const parsed = new Date(scheduledAtIso);
+      if (Number.isNaN(parsed.getTime())) {
+        return { ok: false, error: "Select a valid interview date and time." };
+      }
+      const iso = parsed.toISOString();
+
+      setDb((prev) => ({
+        ...prev,
+        applications: prev.applications.map((app) =>
+          app.id === applicationId ? { ...app, interviewAt: iso } : app,
+        ),
+      }));
+
+      if (summaryNote?.trim()) {
+        addNote(applicationId, summaryNote.trim());
+      }
+
+      if (isLiveSupabase) {
+        const token = getAccessToken();
+        if (!token) {
+          return { ok: false, error: "Sign in as a recruiter first." };
+        }
+        try {
+          await scheduleInterviewLive(token, applicationId, iso);
+          await refreshLiveData();
+        } catch (err) {
+          void refreshLiveData();
+          return {
+            ok: false,
+            error:
+              err instanceof Error
+                ? err.message
+                : "Could not save interview date.",
+          };
+        }
+      }
+
+      pushToast({
+        title: "Interview scheduled",
+        description: "Updated on the candidate timeline and Dashboard Today list.",
+        variant: "success",
+      });
+      return { ok: true };
+    },
+    [addNote, isLiveSupabase, pushToast, refreshLiveData],
+  );
+
   const confirmCandidateResume = useCallback(
     (candidateId: string) => {
       setDb((prev) => applyConfirmCandidateResume(prev, candidateId));
@@ -1052,6 +1203,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       createShortlist,
       submitShortlistDecisions,
       addNote,
+      applyToJob,
+      scheduleInterview,
       confirmCandidateResume,
       uploadCandidateResume,
       updateCandidateProfile,
@@ -1087,6 +1240,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       createShortlist,
       submitShortlistDecisions,
       addNote,
+      applyToJob,
+      scheduleInterview,
       confirmCandidateResume,
       uploadCandidateResume,
       updateCandidateProfile,

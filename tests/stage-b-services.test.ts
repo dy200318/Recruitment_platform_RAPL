@@ -6,10 +6,12 @@ import {
   handleResumeUploadCheck,
   resolveDecisionEmailEntries,
   sanitizeFileName,
+  validateInterviewSchedule,
 } from "@/lib/server/handlers";
 import {
   buildClientDecisionEmail,
   buildShortlistInviteEmail,
+  isResendConfigured,
   isSmtpConfigured,
   queueEmailPreviewOrSend,
 } from "@/lib/services/email";
@@ -187,5 +189,86 @@ describe("Stage B server handlers", () => {
       { candidateName: "Lakshmi Menon", decision: "accepted", comment: "Good German level" },
       { candidateName: "Deepak Mathew", decision: "rejected", comment: undefined },
     ]);
+  });
+
+  it("validates interview scheduling payloads strictly", () => {
+    const ok = validateInterviewSchedule({
+      applicationId: "app-1",
+      scheduledAt: "2027-01-05T10:30:00Z",
+      durationMinutes: 45,
+      mode: "video",
+      meetingUrl: "https://meet.example.com/room-1",
+      interviewerName: "Dr. Katrin Weber",
+    });
+    expect(ok.ok).toBe(true);
+
+    expect(
+      validateInterviewSchedule({
+        applicationId: "app-1",
+        scheduledAt: "not-a-date",
+        durationMinutes: 45,
+        mode: "video",
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateInterviewSchedule({
+        applicationId: "app-1",
+        scheduledAt: "2027-01-05T10:30:00Z",
+        durationMinutes: 5,
+        mode: "video",
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateInterviewSchedule({
+        applicationId: "app-1",
+        scheduledAt: "2027-01-05T10:30:00Z",
+        durationMinutes: 45,
+        mode: "video",
+        meetingUrl: "javascript:alert(1)",
+      }).ok,
+    ).toBe(false);
+  });
+
+  it("dispatches email via Resend API when configured and falls back cleanly on SMTP/error", async () => {
+    const msg = buildShortlistInviteEmail({
+      to: "client@example.demo",
+      clientContactName: "Dr. Weber",
+      jobTitle: "Nurse",
+      candidateCount: 2,
+      shortlistUrl: "https://example.com/s/abc",
+      expiresLabel: "5 Jan",
+    });
+
+    expect(isResendConfigured({ RESEND_API_KEY: "re_test", SMTP_FROM: "a@b.com" })).toBe(true);
+
+    const mockOkFetch = (async () =>
+      new Response(JSON.stringify({ id: "email_123" }), { status: 200 })) as typeof fetch;
+    const sent = await queueEmailPreviewOrSend(
+      msg,
+      { RESEND_API_KEY: "re_test", SMTP_FROM: "a@b.com" },
+      mockOkFetch,
+    );
+    expect(sent.ok).toBe(true);
+    expect(sent.mode).toBe("sent");
+    expect(sent.providerId).toBe("email_123");
+
+    const mockErrFetch = (async () =>
+      new Response("bad key", { status: 401 })) as typeof fetch;
+    const failed = await queueEmailPreviewOrSend(
+      msg,
+      { RESEND_API_KEY: "re_bad", SMTP_FROM: "a@b.com" },
+      mockErrFetch,
+    );
+    expect(failed.ok).toBe(false);
+    expect(failed.mode).toBe("error");
+
+    const smtpOnly = await queueEmailPreviewOrSend(msg, {
+      SMTP_HOST: "smtp.example.com",
+      SMTP_FROM: "a@b.com",
+    });
+    expect(smtpOnly.ok).toBe(true);
+    expect(smtpOnly.mode).toBe("configured");
   });
 });

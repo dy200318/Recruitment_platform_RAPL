@@ -102,3 +102,17 @@
   - Added `.github/workflows/ci.yml` (lint, `tsc --noEmit`, Vitest, Stage B server build, Stage A static build) and updated `docs/stage-b-activation.md`
 - **Remaining manual Auth setting:** Enable **Leaked Password Protection** in Supabase Auth settings.
 - **Next (Phase 3):** Additive migration (`interviews`, `outbox_events`, `audit_logs`, `deletion_requests`, immutable `resume_id` snapshot FK), candidate job discovery/apply, recruiter Postgres FTS candidate search, interview scheduling, and real SMTP transport in `lib/services/email.ts`.
+
+## 29 Dec 2026 — Phase 3 (Marketplace P0 Foundations & Email Transport)
+**Done when:** Additive migration `0004` dry-runs cleanly, job discovery (`/jobs`), candidate search (`/candidates`), interview scheduling UI, `/api/v1/interviews`, and Resend HTTPS email transport pass lint, tests, typecheck, and both builds.
+
+- **Done:**
+  - Added [`supabase/migrations/0004_phase3_marketplace_tables.sql`](./supabase/migrations/0004_phase3_marketplace_tables.sql): `applications.resume_id`, `interviews`, `outbox_events`, append-only `audit_logs`, `deletion_requests`, immutable Postgres FTS & `skills` GIN indexes, and safe `list_open_jobs` RPC (single RLS policy per role/action) — **applied & verified on `duetwiflvuanturnegxt`**
+  - Added Resend HTTPS API dispatch in `lib/services/email.ts` (`RESEND_API_KEY` + `SMTP_FROM`), preserving `configured` (SMTP host) and `preview` fallbacks with zero extra npm deps; updated `.env.example`
+  - Added `validateInterviewSchedule()` in `lib/server/handlers.ts` and `templates/stage-b-api/v1/interviews/route.ts`
+  - Built Candidate Job Discovery & Apply (`/jobs` — `components/jobs/job-discovery-view.tsx`) backed by `listOpenJobsRemote` (anonymous live) or store + `applyToJob` with duplicate guard
+  - Built Recruiter Candidate Directory (`/candidates` — `components/candidate/candidate-directory-view.tsx`) with search, city, stage, and max-notice filters
+  - Added inline **Schedule interview** form in `components/candidate/candidate-profile-view.tsx` wired to `scheduleInterview` (`applications.interview_at` + timeline note)
+  - Added `/jobs` and `/candidates` entries to `components/shell/sidebar.tsx`
+  - Added regression tests for interview validation and Resend/SMTP/error email dispatch in `tests/stage-b-services.test.ts`
+- **Next:** Review & apply `0004_phase3_marketplace_tables.sql` to live Supabase when ready, then start Phase 4 (Admin console, consent export/deletion UI, Playwright E2E, k6 baseline, Sentry/logging).

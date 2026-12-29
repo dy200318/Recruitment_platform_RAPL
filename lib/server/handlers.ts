@@ -186,3 +186,81 @@ export async function handleSubmitShortlistDecisions(input: {
     emailMode: emailResult.mode,
   };
 }
+
+export interface InterviewValidationInput {
+  applicationId: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  mode: string;
+  meetingUrl?: string;
+  interviewerName?: string;
+}
+
+export function validateInterviewSchedule(
+  input: InterviewValidationInput,
+):
+  | {
+      ok: true;
+      data: {
+        applicationId: string;
+        scheduledAt: string;
+        durationMinutes: number;
+        mode: "video" | "phone" | "onsite";
+        meetingUrl: string;
+        interviewerName: string;
+      };
+    }
+  | { ok: false; status: 400; error: string } {
+  const applicationId = input.applicationId.trim();
+  if (!applicationId) {
+    return { ok: false, status: 400, error: "applicationId is required." };
+  }
+
+  const parsedDate = new Date(input.scheduledAt);
+  if (Number.isNaN(parsedDate.getTime())) {
+    return {
+      ok: false,
+      status: 400,
+      error: "scheduledAt must be a valid ISO date/time.",
+    };
+  }
+
+  const duration = Math.round(Number(input.durationMinutes));
+  if (!Number.isFinite(duration) || duration < 15 || duration > 240) {
+    return {
+      ok: false,
+      status: 400,
+      error: "durationMinutes must be between 15 and 240.",
+    };
+  }
+
+  const mode = input.mode.trim().toLowerCase();
+  if (mode !== "video" && mode !== "phone" && mode !== "onsite") {
+    return {
+      ok: false,
+      status: 400,
+      error: "mode must be video, phone, or onsite.",
+    };
+  }
+
+  const meetingUrl = (input.meetingUrl ?? "").trim();
+  if (meetingUrl && !/^https?:\/\//i.test(meetingUrl)) {
+    return {
+      ok: false,
+      status: 400,
+      error: "meetingUrl must start with http:// or https://.",
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      applicationId,
+      scheduledAt: parsedDate.toISOString(),
+      durationMinutes: duration,
+      mode,
+      meetingUrl,
+      interviewerName: (input.interviewerName ?? "").trim(),
+    },
+  };
+}

@@ -109,9 +109,21 @@ export interface Application {
   stage: Stage;
   stageEnteredAt: string;
   version: number;
+  resumeId?: string;
   interviewAt?: string;
   history: StageHistoryEntry[];
   notes: NoteEntry[];
+}
+
+export type InterviewMode = "video" | "phone" | "onsite";
+
+export interface InterviewScheduleInput {
+  applicationId: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  mode: InterviewMode;
+  meetingUrl?: string;
+  interviewerName?: string;
 }
 
 export interface ShortlistItem {

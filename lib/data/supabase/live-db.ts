@@ -774,3 +774,56 @@ export async function insertParsedResumeLive(
     accessToken,
   );
 }
+
+export async function scheduleInterviewLive(
+  accessToken: string,
+  applicationId: string,
+  scheduledAtIso: string,
+) {
+  return sbPatch<DbApplication[]>(
+    `applications?id=eq.${applicationId}`,
+    { interview_at: scheduledAtIso },
+    accessToken,
+  );
+}
+
+export async function applyToJobLive(
+  accessToken: string,
+  input: {
+    agencyId: string;
+    jobUuid: string;
+    candidateId: string;
+    changedBy: string;
+  },
+) {
+  const [app] = await sbPost<DbApplication[]>(
+    "applications",
+    {
+      agency_id: input.agencyId,
+      job_id: input.jobUuid,
+      candidate_id: input.candidateId,
+      stage: "sourced",
+    },
+    accessToken,
+  );
+
+  if (!app) {
+    throw new Error("Could not create application.");
+  }
+
+  await sbPost(
+    "stage_history",
+    {
+      agency_id: input.agencyId,
+      application_id: app.id,
+      from_stage: null,
+      to_stage: "sourced",
+      changed_by: input.changedBy,
+      note: "Applied via candidate job discovery",
+    },
+    accessToken,
+    "return=minimal",
+  );
+
+  return app;
+}

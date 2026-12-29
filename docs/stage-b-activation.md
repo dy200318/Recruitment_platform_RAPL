@@ -8,7 +8,8 @@ Everything for Stage B is already written behind `DATA_SOURCE=supabase` while ke
    1. [`supabase/migrations/0001_init.sql`](../supabase/migrations/0001_init.sql)
    2. [`supabase/migrations/0002_fk_indexes.sql`](../supabase/migrations/0002_fk_indexes.sql)
    3. [`supabase/migrations/0003_consolidate_rls_policies.sql`](../supabase/migrations/0003_consolidate_rls_policies.sql) *(resolves the 6 `multiple_permissive_policies` advisor warnings)*
-   4. [`supabase/seed.sql`](../supabase/seed.sql) *(optional fictional dev seed)*
+   4. [`supabase/migrations/0004_phase3_marketplace_tables.sql`](../supabase/migrations/0004_phase3_marketplace_tables.sql) *(adds `interviews`, `outbox_events`, `audit_logs`, `deletion_requests`, `applications.resume_id`, FTS/GIN indexes, and `list_open_jobs` RPC)*
+   5. [`supabase/seed.sql`](../supabase/seed.sql) *(optional fictional dev seed)*
 3. Verify RLS & 2-agency cross-tenant isolation using [`supabase/tests/rls_checklist.sql`](../supabase/tests/rls_checklist.sql).
 4. Under **Authentication → Providers**, enable **Google** and **Email (Magic Link)**, add your production callback URL, and enable **Leaked Password Protection** under Auth security settings.
 
@@ -27,6 +28,7 @@ All route wrappers are already written and typechecked in `templates/stage-b-api
   - `PATCH /api/v1/applications/[id]/status` → `handleMoveStage`
   - `POST /api/v1/resumes/upload-url` → `handleResumeUploadCheck` + signed URL
   - `POST /api/v1/shortlists/[token]/decisions` → `handleSubmitShortlistDecisions`
+  - `POST /api/v1/interviews` → `validateInterviewSchedule` + `public.interviews` insert
 - **Backward-compatible pilot aliases:**
   - `applications/move/route.ts`
   - `resumes/upload-url/route.ts`

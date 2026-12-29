@@ -9,6 +9,7 @@ import {
   LogOut,
   RefreshCw,
   RotateCcw,
+  Search,
   Share2,
   UserCheck,
   UserRound,
@@ -57,9 +58,27 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
         ? (firstJobId ? `/jobs/${firstJobId}` : "/dashboard")
         : "/jobs/job-nursing-de",
       icon: Briefcase,
-      match: pathname.startsWith("/jobs"),
+      match:
+        pathname.startsWith("/jobs/") &&
+        pathname !== "/jobs/",
       roles: ["recruiter"],
       show: !isLiveSupabase || Boolean(firstJobId),
+    },
+    {
+      label: "Browse Jobs",
+      href: "/jobs",
+      icon: Search,
+      match: pathname === "/jobs" || pathname === "/jobs/",
+      roles: ["recruiter", "candidate"],
+      show: true,
+    },
+    {
+      label: "Candidates",
+      href: "/candidates",
+      icon: UserCheck,
+      match: pathname === "/candidates" || pathname === "/candidates/",
+      roles: ["recruiter"],
+      show: true,
     },
     {
       label: isLiveSupabase ? "Candidate Profile" : "Sample Candidate",
@@ -67,7 +86,9 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
         ? (firstCandidateId ? `/candidates/${firstCandidateId}` : "/dashboard")
         : "/candidates/cand-01",
       icon: UserCheck,
-      match: pathname.startsWith("/candidates"),
+      match:
+        pathname.startsWith("/candidates/") &&
+        pathname !== "/candidates/",
       roles: ["recruiter"],
       show: !isLiveSupabase || Boolean(firstCandidateId),
     },
