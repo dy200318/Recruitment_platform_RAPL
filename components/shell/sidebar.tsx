@@ -29,10 +29,18 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
     role,
     isLiveSupabase,
     liveStatus,
+    activeShortlistToken,
     refreshLiveData,
     signOutLive,
     resetDemoData,
   } = useDemoStore();
+
+  const firstJobId = db.jobs[0]?.id;
+  const firstCandidateId = db.candidates[0]?.id;
+  const preferredShortlistToken = isLiveSupabase
+    ? (db.shortlists.find((s) => s.token === activeShortlistToken)?.token ??
+      db.shortlists[0]?.token)
+    : "demo-shortlist-01";
 
   const allNavItems = [
     {
@@ -41,27 +49,37 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
       icon: LayoutDashboard,
       match: pathname === "/" || pathname.startsWith("/dashboard"),
       roles: ["recruiter"],
+      show: true,
     },
     {
-      label: "Nursing Pipeline",
-      href: "/jobs/job-nursing-de",
+      label: isLiveSupabase ? "Pipeline Board" : "Nursing Pipeline",
+      href: isLiveSupabase
+        ? (firstJobId ? `/jobs/${firstJobId}` : "/dashboard")
+        : "/jobs/job-nursing-de",
       icon: Briefcase,
       match: pathname.startsWith("/jobs"),
       roles: ["recruiter"],
+      show: !isLiveSupabase || Boolean(firstJobId),
     },
     {
-      label: "Sample Candidate",
-      href: "/candidates/cand-01",
+      label: isLiveSupabase ? "Candidate Profile" : "Sample Candidate",
+      href: isLiveSupabase
+        ? (firstCandidateId ? `/candidates/${firstCandidateId}` : "/dashboard")
+        : "/candidates/cand-01",
       icon: UserCheck,
       match: pathname.startsWith("/candidates"),
       roles: ["recruiter"],
+      show: !isLiveSupabase || Boolean(firstCandidateId),
     },
     {
       label: "Client Shortlist",
-      href: "/s/demo-shortlist-01",
+      href: preferredShortlistToken
+        ? `/s/${preferredShortlistToken}`
+        : "/dashboard",
       icon: Share2,
       match: pathname.startsWith("/s/"),
       roles: ["recruiter", "client"],
+      show: !isLiveSupabase || Boolean(preferredShortlistToken),
     },
     {
       label: "Candidate Portal",
@@ -69,10 +87,13 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
       icon: UserRound,
       match: pathname.startsWith("/portal"),
       roles: ["recruiter", "candidate"],
+      show: true,
     },
   ];
 
-  const navItems = allNavItems.filter((item) => item.roles.includes(role));
+  const navItems = allNavItems.filter(
+    (item) => item.show && item.roles.includes(role),
+  );
 
   const content = (
     <div className="flex h-full flex-col bg-brand-navy text-slate-100">

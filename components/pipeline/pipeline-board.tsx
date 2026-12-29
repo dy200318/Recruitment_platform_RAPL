@@ -162,10 +162,12 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
       return;
     }
 
-    createShortlist(job.id, Array.from(selectedIds));
+    const created = createShortlist(job.id, Array.from(selectedIds));
     setSelectionMode(false);
     setSelectedIds(new Set());
-    router.push("/s/demo-shortlist-01");
+    router.push(
+      isLiveSupabase ? `/s/${created.token}` : "/s/demo-shortlist-01",
+    );
   };
 
   return (
@@ -210,7 +212,11 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
           <div className="flex flex-wrap items-center gap-2">
             {pendingShortlist ? (
               <Link
-                href="/s/demo-shortlist-01"
+                href={
+                  isLiveSupabase
+                    ? `/s/${pendingShortlist.token}`
+                    : "/s/demo-shortlist-01"
+                }
                 onClick={() => setActiveShortlistToken(pendingShortlist.token)}
                 className="inline-flex h-9 items-center gap-1.5 rounded-md border border-violet-200 bg-violet-50 px-3 text-xs font-medium text-violet-800 hover:bg-violet-100"
               >

@@ -90,8 +90,41 @@ export async function moveApplicationStageRemote(input: MoveStageRemoteInput) {
   return { ok: true as const, data: updated };
 }
 
-export async function getPublicShortlistRemote(token: string) {
-  return rpcRequest<Record<string, unknown> | null>("get_public_shortlist", {
+export interface PublicShortlistPayload {
+  token: string;
+  expiresAt: string;
+  job: {
+    title: string;
+    location: string;
+    category: string;
+  };
+  client: {
+    name: string;
+    contactName: string;
+  };
+  items: {
+    applicationId: string;
+    decision: ShortlistDecision;
+    comment: string;
+    decidedAt: string | null;
+    candidate: {
+      fullName: string;
+      currentRole: string;
+      expMonths: number;
+      city: string;
+      noticeDays: number;
+      skills: string[];
+      languages: string[];
+      certifications: string[];
+      summary: string;
+    };
+  }[];
+}
+
+export async function getPublicShortlistRemote(
+  token: string,
+): Promise<PublicShortlistPayload | null> {
+  return rpcRequest<PublicShortlistPayload | null>("get_public_shortlist", {
     p_token: token,
   });
 }

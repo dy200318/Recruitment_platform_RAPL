@@ -13,6 +13,8 @@ import {
   type SubmitDecisionRemoteInput,
 } from "@/lib/data/supabase";
 import {
+  buildSafeResumeStoragePath,
+  sanitizeFileName,
   validateConsentRecord,
   validateResumeUpload,
 } from "@/lib/rules/privacy";
@@ -22,32 +24,7 @@ import {
   queueEmailPreviewOrSend,
 } from "@/lib/services/email";
 
-export function sanitizeFileName(rawName: string): string {
-  const base = rawName.split(/[\\/]/).pop() ?? "resume.pdf";
-  const cleaned = base
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return cleaned || "resume.pdf";
-}
-
-/**
- * Generates an agency/candidate-scoped Storage object path that matches the
- * RLS folder policies in `supabase/migrations/0001_init.sql`:
- *   `<agencyId>/<candidateId>/<timestamp>-<safeFileName>`
- */
-export function buildSafeResumeStoragePath(input: {
-  agencyId: string;
-  candidateId: string;
-  fileName: string;
-  nowMs?: number;
-}): string {
-  const agency = input.agencyId.replace(/[^a-zA-Z0-9-]/g, "");
-  const candidate = input.candidateId.replace(/[^a-zA-Z0-9-]/g, "");
-  const safeName = sanitizeFileName(input.fileName);
-  const stamp = input.nowMs ?? Date.now();
-  return `${agency}/${candidate}/${stamp}-${safeName}`;
-}
+export { buildSafeResumeStoragePath, sanitizeFileName };
 
 export async function handleMoveStage(
   input: MoveStageRemoteInput,
@@ -124,6 +101,45 @@ export function handleResumeUploadCheck(input: {
   };
 }
 
+export function resolveDecisionEmailEntries(
+  rpcDecisions: {
+    candidateName: string;
+    decision: Exclude<SubmitDecisionRemoteInput["decision"], never> | "pending";
+    comment?: string | null;
+  }[],
+  submittedDecisions: SubmitDecisionRemoteInput[],
+): {
+  candidateName: string;
+  decision: Exclude<SubmitDecisionRemoteInput["decision"], never>;
+  comment?: string;
+}[] {
+  const fromRpc = rpcDecisions
+    .filter(
+      (
+        entry,
+      ): entry is {
+        candidateName: string;
+        decision: Exclude<SubmitDecisionRemoteInput["decision"], never>;
+        comment?: string | null;
+      } => entry.decision === "accepted" || entry.decision === "rejected",
+    )
+    .map((entry) => ({
+      candidateName: entry.candidateName?.trim() || "Candidate",
+      decision: entry.decision,
+      comment: entry.comment?.trim() || undefined,
+    }));
+
+  if (fromRpc.length > 0) {
+    return fromRpc;
+  }
+
+  return submittedDecisions.map((d) => ({
+    candidateName: "Candidate",
+    decision: d.decision,
+    comment: d.comment?.trim() || undefined,
+  }));
+}
+
 export async function handleSubmitShortlistDecisions(input: {
   token: string;
   decisions: SubmitDecisionRemoteInput[];
@@ -159,13 +175,7 @@ export async function handleSubmitShortlistDecisions(input: {
     clientContactName: input.clientContactName,
     jobTitle: input.jobTitle,
     boardUrl: input.boardUrl,
-    decisions: validDecisions.map((d) => ({
-      candidateName:
-        rpcResult.decisions.find((r) => r.decision === d.decision)?.candidateName ??
-        "Candidate",
-      decision: d.decision,
-      comment: d.comment,
-    })),
+    decisions: resolveDecisionEmailEntries(rpcResult.decisions, validDecisions),
   });
 
   const emailResult = await queueEmailPreviewOrSend(email);

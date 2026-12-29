@@ -71,3 +71,34 @@
   - Fixed Next.js client/server `NEXT_PUBLIC_DATA_SOURCE` hydration mismatch & `getSupabaseConfig` client env inlining
   - Added `lib/data/supabase/live-db.ts` and wired dual-mode `DemoStore` (`DATA_SOURCE=supabase` reads/writes live Postgres tables & RPCs; `DATA_SOURCE=mock` stays 100% intact)
   - Added live status banners, Sign in/out/Refresh controls, and `+ Add candidate` modal on live pipeline boards
+
+## 29 Dec 2026 — Blueprint Reconciliation & Phase 1 (Tracks A + B)
+**Done when:** Formal Blueprint deliverables (`prd.md`, `system-design.md`, `openapi.yaml`) drafted against the 16 Dec 2026 Blueprint, P0 live workflow & email bugs fixed, Stage A static export & Stage B server checks green.
+
+- **Track A — Formal Blueprint Deliverables (pp. 16–17):**
+  - Added [`docs/prd.md`](./docs/prd.md) (goals, competitor matrix, P0/P1/P2 scope, Journeys A–C, NFRs, open stakeholder decisions)
+  - Added [`docs/system-design.md`](./docs/system-design.md) (modular monolith architecture, ERD diff vs. `0001_init.sql`, ADRs 001–003, security/advisor findings, capacity ladder, testing matrix, risk register)
+  - Added [`docs/openapi.yaml`](./docs/openapi.yaml) (OpenAPI 3.1 contract skeleton for `/api/v1`)
+- **Track B — P0 Bug Fixes & Live Workflow Wiring (pp. 10–12):**
+  - Fixed shortlist decision email bug in `lib/server/handlers.ts` via `resolveDecisionEmailEntries()` so multiple candidates sharing a decision keep their distinct names (regression test added)
+  - Wired unauthenticated live Client Shortlist (`/s/[token]`) via `getPublicShortlistRemote` & `submitShortlistDecisionsRemote` in `components/shortlist/shortlist-view.tsx` (URL `routeToken` honored in live mode; internal board links hidden for unauthenticated clients)
+  - Removed hardcoded Stage A routes in live mode across `sidebar.tsx`, `pipeline-board.tsx`, `today-list.tsx`, and `role-switcher.tsx`
+  - Moved `sanitizeFileName` / `buildSafeResumeStoragePath` into `lib/rules/privacy.ts` (re-exported from `handlers.ts`) so client bundles stay clean
+  - Wired live Workflow A private resume upload (`resumes` bucket) + append-only `consent_records` write + `parsed_resumes` insert (`confirmed: false`) in `lib/data/supabase/live-db.ts`, `lib/store/demo-store.tsx`, and `components/portal/portal-view.tsx`
+  - Wired live 5-minute signed URL download in `components/candidate/candidate-profile-view.tsx` via `createSignedResumeUrlRemote` when `storagePath` exists
+  - Checked `moveApplicationStageRemote` return status during `createShortlist` screened auto-promotion
+  - Supported `rawCandidates[0].agency_id` fallback in `fetchLiveDatabase` for candidate-self sessions
+- **Next (Phase 2):** Version `/api/v1` route handlers, add 2-agency negative RLS isolation tests, consolidate 6 `multiple_permissive_policies` warnings, enable Supabase Auth leaked-password protection, and add `.github/workflows/ci.yml`.
+
+## 29 Dec 2026 — Phase 2 (ESLint, `/api/v1`, RLS Hardening & CI)
+**Done when:** ESLint passes cleanly with zero warnings/errors, versioned `/api/v1` templates + unit tests compile in server build, `0003_consolidate_rls_policies.sql` + 2-agency isolation test suite + CI workflow ready, and Stage A + Stage B builds pass.
+
+- **Done:**
+  - Added `.eslintrc.json` extending `next/core-web-vitals` and `next/typescript` (zero extra deps; verified clean pass)
+  - Added `lib/server/http.ts` (`extractBearerToken`, `apiJson`, `apiError` `{ error, code }` envelope with `Cache-Control: no-store`, `mapStageMoveStatusToCode`, `parseJsonObject`, `parseShortlistDecisions`) + `tests/stage-b-http.test.ts`
+  - Added versioned routes in `templates/stage-b-api/v1/` (`applications/[id]/status`, `resumes/upload-url`, `shortlists/[token]/decisions`) while keeping legacy pilot aliases for backward compatibility
+  - Added `supabase/migrations/0003_consolidate_rls_policies.sql` (applied on `duetwiflvuanturnegxt` as `consolidate_rls_policies` after passing 2-agency `BEGIN ... ROLLBACK` dry run)
+  - Expanded `supabase/tests/rls_checklist.sql` into a 2-agency negative cross-tenant isolation test suite inside `BEGIN ... ROLLBACK` (using explicit `v_blocked` flags so `FAIL:` raises can never be swallowed) — **passed on live Supabase**
+  - Added `.github/workflows/ci.yml` (lint, `tsc --noEmit`, Vitest, Stage B server build, Stage A static build) and updated `docs/stage-b-activation.md`
+- **Remaining manual Auth setting:** Enable **Leaked Password Protection** in Supabase Auth settings.
+- **Next (Phase 3):** Additive migration (`interviews`, `outbox_events`, `audit_logs`, `deletion_requests`, immutable `resume_id` snapshot FK), candidate job discovery/apply, recruiter Postgres FTS candidate search, interview scheduling, and real SMTP transport in `lib/services/email.ts`.

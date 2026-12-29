@@ -30,8 +30,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { createSignedResumeUrlRemote } from "@/lib/data/supabase";
 import { ALL_STAGES, STAGE_META, getAllowedTargets } from "@/lib/rules/stages";
-import { useDemoStore } from "@/lib/store/demo-store";
+import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
 import type { Stage } from "@/lib/types";
 import {
   buildWhatsAppLink,
@@ -51,8 +52,14 @@ export function CandidateProfileView({
   candidateId,
   compact = false,
 }: CandidateProfileViewProps) {
-  const { db, addNote, moveStage, confirmCandidateResume, pushToast } =
-    useDemoStore();
+  const {
+    db,
+    isLiveSupabase,
+    addNote,
+    moveStage,
+    confirmCandidateResume,
+    pushToast,
+  } = useDemoStore();
   const [noteText, setNoteText] = useState("");
 
   const candidate = db.candidates.find((c) => c.id === candidateId);
@@ -142,7 +149,46 @@ export function CandidateProfileView({
     }
   };
 
-  const handleDownloadResume = () => {
+  const handleDownloadResume = async () => {
+    if (isLiveSupabase && parsedResume.storagePath) {
+      const accessToken =
+        typeof window !== "undefined"
+          ? window.localStorage.getItem(LIVE_TOKEN_KEY)
+          : null;
+      if (!accessToken) {
+        pushToast({
+          title: "Sign in required",
+          description: "Sign in to generate a signed URL for this private resume.",
+          variant: "warning",
+        });
+        return;
+      }
+
+      try {
+        const signedUrl = await createSignedResumeUrlRemote(
+          parsedResume.storagePath,
+          accessToken,
+          300,
+        );
+        window.open(signedUrl, "_blank", "noopener,noreferrer");
+        pushToast({
+          title: "Signed CV link opened",
+          description: "Expires automatically after 5 minutes.",
+          variant: "success",
+        });
+      } catch (err) {
+        pushToast({
+          title: "Could not open resume",
+          description:
+            err instanceof Error
+              ? err.message
+              : "Signed URL generation failed.",
+          variant: "error",
+        });
+      }
+      return;
+    }
+
     const summaryLines = [
       `SAMPLE RESUME — ${candidate.fullName}`,
       `Role: ${candidate.currentRole} (${formatExperience(candidate.expMonths)})`,
@@ -156,20 +202,26 @@ export function CandidateProfileView({
       `LANGUAGES: ${parsedResume.languages.join(", ")}`,
       `CERTIFICATIONS: ${parsedResume.certifications.join(", ") || "None listed"}`,
       "",
-      "Note: Fictional Stage A demo file.",
+      isLiveSupabase
+        ? "Note: No file has been uploaded to private Storage for this candidate yet."
+        : "Note: Fictional Stage A demo file.",
     ].join("\n");
 
     const blob = new Blob([summaryLines], { type: "text/plain;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = parsedResume.fileName.replace(/\.pdf$/i, "_sample.txt");
+    a.download = parsedResume.fileName.replace(/\.(pdf|docx)$/i, "_sample.txt");
     a.click();
     URL.revokeObjectURL(url);
 
     pushToast({
-      title: "Sample resume downloaded",
-      description: "In Stage B, resumes open via short-lived signed URLs from a private Supabase bucket.",
+      title: isLiveSupabase
+        ? "Summary exported (no PDF uploaded yet)"
+        : "Sample resume downloaded",
+      description: isLiveSupabase
+        ? "Upload a PDF/DOCX in the Candidate Portal to store it privately."
+        : "In Stage B, resumes open via short-lived signed URLs from a private Supabase bucket.",
       variant: "default",
     });
   };
@@ -253,7 +305,11 @@ export function CandidateProfileView({
                 <Mail className="h-3.5 w-3.5" />
                 Email
               </a>
-              <Button variant="outline" size="sm" onClick={handleDownloadResume}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleDownloadResume()}
+              >
                 <Download className="h-3.5 w-3.5" />
                 Download CV
               </Button>

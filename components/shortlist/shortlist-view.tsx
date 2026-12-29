@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   Languages,
+  Loader2,
   MapPin,
   Pencil,
   ShieldCheck,
@@ -25,6 +26,11 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  getPublicShortlistRemote,
+  submitShortlistDecisionsRemote,
+  type PublicShortlistPayload,
+} from "@/lib/data/supabase";
 import { useDemoStore } from "@/lib/store/demo-store";
 import type { ShortlistDecision } from "@/lib/types";
 import {
@@ -42,6 +48,8 @@ interface ShortlistViewProps {
 export function ShortlistView({ routeToken }: ShortlistViewProps) {
   const {
     db,
+    isLiveSupabase,
+    liveStatus,
     setRole,
     activeShortlistToken,
     setActiveShortlistToken,
@@ -49,14 +57,118 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
     pushToast,
   } = useDemoStore();
 
-  // Prefer the active in-memory shortlist (so newly created shortlists on static export render seamlessly)
-  const shortlist = useMemo(() => {
+  const [publicShortlist, setPublicShortlist] =
+    useState<PublicShortlistPayload | null>(null);
+  const [publicLoading, setPublicLoading] = useState(false);
+  const [publicError, setPublicError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // In live mode, honor the URL routeToken first (so shared client links always match the URL).
+  // In mock static export mode, prefer activeShortlistToken so newly created in-memory shortlists work on /s/demo-shortlist-01.
+  const storeShortlist = useMemo(() => {
+    if (isLiveSupabase) {
+      return db.shortlists.find((s) => s.token === routeToken) ?? null;
+    }
     return (
       db.shortlists.find((s) => s.token === activeShortlistToken) ??
       db.shortlists.find((s) => s.token === routeToken) ??
-      db.shortlists[0]
+      db.shortlists[0] ??
+      null
     );
-  }, [db.shortlists, activeShortlistToken, routeToken]);
+  }, [db.shortlists, activeShortlistToken, routeToken, isLiveSupabase]);
+
+  const shouldFetchPublic =
+    isLiveSupabase && !storeShortlist && Boolean(routeToken) && liveStatus !== "loading";
+
+  useEffect(() => {
+    if (!shouldFetchPublic) return;
+    let cancelled = false;
+    setPublicLoading(true);
+    setPublicError(null);
+    getPublicShortlistRemote(routeToken)
+      .then((payload) => {
+        if (cancelled) return;
+        setPublicShortlist(payload);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setPublicShortlist(null);
+        setPublicError(
+          err instanceof Error
+            ? err.message
+            : "Could not load shortlist link.",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setPublicLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldFetchPublic, routeToken]);
+
+  const viewModel = useMemo(() => {
+    if (storeShortlist) {
+      const job = db.jobs.find((j) => j.id === storeShortlist.jobId);
+      const client = job
+        ? db.clients.find((c) => c.id === job.clientId)
+        : undefined;
+      return {
+        source: "store" as const,
+        token: storeShortlist.token,
+        expiresAt: storeShortlist.expiresAt,
+        jobId: job?.id ?? null,
+        jobTitle: job?.title ?? "Candidate Shortlist",
+        jobLocation: job?.location ?? "",
+        clientName: client?.name ?? "Client",
+        clientContactName: client?.contactName ?? "Reviewer",
+        items: storeShortlist.items
+          .map((item) => {
+            const app = db.applications.find(
+              (a) => a.id === item.applicationId,
+            );
+            const candidate = app
+              ? db.candidates.find((c) => c.id === app.candidateId)
+              : undefined;
+            if (!candidate) return null;
+            return {
+              applicationId: item.applicationId,
+              decision: item.decision,
+              comment: item.comment,
+              decidedAt: item.decidedAt ?? null,
+              candidate: {
+                fullName: candidate.fullName,
+                currentRole: candidate.currentRole,
+                expMonths: candidate.expMonths,
+                city: candidate.city,
+                noticeDays: candidate.noticeDays,
+                skills: candidate.skills,
+                languages: candidate.parsedResume.languages,
+                certifications: candidate.parsedResume.certifications,
+                summary: candidate.parsedResume.summary,
+              },
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => x !== null),
+      };
+    }
+
+    if (publicShortlist) {
+      return {
+        source: "public" as const,
+        token: publicShortlist.token,
+        expiresAt: publicShortlist.expiresAt,
+        jobId: null,
+        jobTitle: publicShortlist.job.title,
+        jobLocation: publicShortlist.job.location,
+        clientName: publicShortlist.client.name,
+        clientContactName: publicShortlist.client.contactName,
+        items: publicShortlist.items,
+      };
+    }
+
+    return null;
+  }, [storeShortlist, publicShortlist, db.jobs, db.clients, db.applications, db.candidates]);
 
   const [drafts, setDrafts] = useState<
     Record<string, { decision: ShortlistDecision; comment: string }>
@@ -65,10 +177,10 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
   const [submittedBanner, setSubmittedBanner] = useState(false);
 
   useEffect(() => {
-    if (!shortlist) return;
+    if (!viewModel) return;
     const next: Record<string, { decision: ShortlistDecision; comment: string }> =
       {};
-    for (const item of shortlist.items) {
+    for (const item of viewModel.items) {
       next[item.applicationId] = {
         decision: item.decision,
         comment: item.comment,
@@ -76,9 +188,22 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
     }
     setDrafts(next);
     setEditingIds(new Set());
-  }, [shortlist]);
+  }, [viewModel]);
 
-  if (!shortlist) {
+  if (isLiveSupabase && (publicLoading || (liveStatus === "loading" && !viewModel))) {
+    return (
+      <Card className="mx-auto max-w-2xl">
+        <CardContent className="flex flex-col items-center gap-3 p-10 text-center">
+          <Loader2 className="h-8 w-8 animate-spin text-brand-teal" />
+          <p className="text-sm font-medium text-slate-800">
+            Loading secure shortlist...
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!viewModel) {
     return (
       <Card className="mx-auto max-w-2xl">
         <CardContent className="p-10 text-center">
@@ -87,22 +212,25 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
             Shortlist link expired or invalid
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Please contact your Right Advisors recruiter for a fresh link.
+            {publicError ??
+              "Please contact your Right Advisors recruiter for a fresh link."}
           </p>
-          <Link
-            href="/dashboard"
-            className="mt-5 inline-flex h-9 items-center gap-2 rounded-md bg-brand-navy px-4 text-sm font-medium text-white"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to dashboard
-          </Link>
+          {!isLiveSupabase || liveStatus === "connected" ? (
+            <Link
+              href="/dashboard"
+              className="mt-5 inline-flex h-9 items-center gap-2 rounded-md bg-brand-navy px-4 text-sm font-medium text-white"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Back to dashboard
+            </Link>
+          ) : null}
         </CardContent>
       </Card>
     );
   }
 
-  const job = db.jobs.find((j) => j.id === shortlist.jobId);
-  const client = job ? db.clients.find((c) => c.id === job.clientId) : undefined;
+  const canSeeRecruiterLinks =
+    !isLiveSupabase || (liveStatus === "connected" && Boolean(viewModel.jobId));
 
   const decidedCount = Object.values(drafts).filter(
     (d) => d.decision !== "pending",
@@ -114,11 +242,11 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
     (d) => d.decision === "rejected",
   ).length;
 
-  const submittedCount = shortlist.items.filter(
+  const submittedCount = viewModel.items.filter(
     (item) => Boolean(item.decidedAt) && item.decision !== "pending",
   ).length;
 
-  const unsavedItemsCount = shortlist.items.filter((item) => {
+  const unsavedItemsCount = viewModel.items.filter((item) => {
     const draft = drafts[item.applicationId];
     if (!draft) return false;
     return (
@@ -155,7 +283,7 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
     }));
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (decidedCount === 0) {
       pushToast({
         title: "No decisions selected yet",
@@ -174,13 +302,67 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
       return;
     }
 
-    const updates = shortlist.items.map((item) => ({
+    const updates = viewModel.items.map((item) => ({
       applicationId: item.applicationId,
       decision: drafts[item.applicationId]?.decision ?? "pending",
       comment: drafts[item.applicationId]?.comment ?? "",
     }));
 
-    submitShortlistDecisions(shortlist.token, updates);
+    if (viewModel.source === "public") {
+      const valid = updates
+        .filter(
+          (
+            u,
+          ): u is {
+            applicationId: string;
+            decision: "accepted" | "rejected";
+            comment: string;
+          } => u.decision === "accepted" || u.decision === "rejected",
+        )
+        .map((u) => ({
+          applicationId: u.applicationId,
+          decision: u.decision,
+          comment: u.comment.trim(),
+        }));
+
+      setSubmitting(true);
+      try {
+        await submitShortlistDecisionsRemote(viewModel.token, valid);
+        const nowIso = new Date().toISOString();
+        const updateMap = new Map(valid.map((v) => [v.applicationId, v]));
+        setPublicShortlist((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            items: prev.items.map((item) => {
+              const next = updateMap.get(item.applicationId);
+              if (!next) return item;
+              return {
+                ...item,
+                decision: next.decision,
+                comment: next.comment,
+                decidedAt: nowIso,
+              };
+            }),
+          };
+        });
+      } catch (err) {
+        pushToast({
+          title: "Could not submit feedback",
+          description:
+            err instanceof Error
+              ? err.message
+              : "Please try again or contact your recruiter.",
+          variant: "error",
+        });
+        return;
+      } finally {
+        setSubmitting(false);
+      }
+    } else {
+      submitShortlistDecisions(viewModel.token, updates);
+    }
+
     setEditingIds(new Set());
     setSubmittedBanner(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -195,22 +377,28 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
     <div className="mx-auto max-w-4xl space-y-5">
       {/* Top context bar for demo navigation */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Link
-          href={job ? `/jobs/${job.id}` : "/dashboard"}
-          onClick={() => setRole("recruiter")}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-brand-navy"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to recruiter board
-        </Link>
+        {canSeeRecruiterLinks ? (
+          <Link
+            href={viewModel.jobId ? `/jobs/${viewModel.jobId}` : "/dashboard"}
+            onClick={() => setRole("recruiter")}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-brand-navy"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to recruiter board
+          </Link>
+        ) : (
+          <span className="text-xs font-medium text-slate-500">
+            Right Advisors • Client Review Portal
+          </span>
+        )}
 
-        {db.shortlists.length > 1 ? (
+        {viewModel.source === "store" && db.shortlists.length > 1 ? (
           <div className="flex items-center gap-2 text-xs">
             <span className="text-muted-foreground">Shortlist:</span>
             <select
-              value={shortlist.token}
+              value={viewModel.token}
               onChange={(e) => setActiveShortlistToken(e.target.value)}
-              aria-label="Switch demo shortlist"
+              aria-label="Switch shortlist"
               className="h-7 rounded-md border border-border bg-white px-2 text-xs font-mono text-slate-700"
             >
               {db.shortlists.map((s) => (
@@ -233,25 +421,25 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
             </span>
             <span className="inline-flex items-center gap-1 text-xs text-slate-300">
               <Clock className="h-3.5 w-3.5" />
-              Expires {formatShortDate(shortlist.expiresAt)}
+              Expires {formatShortDate(viewModel.expiresAt)}
             </span>
           </div>
 
           <h1 className="mt-3 text-xl font-bold tracking-tight sm:text-2xl">
-            {job?.title ?? "Candidate Shortlist"}
+            {viewModel.jobTitle}
           </h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-300">
             <span className="inline-flex items-center gap-1 font-medium text-white">
               <Building2 className="h-3.5 w-3.5" />
-              {client?.name ?? "Client"} ({client?.contactName})
+              {viewModel.clientName} ({viewModel.clientContactName})
             </span>
-            {job ? (
+            {viewModel.jobLocation ? (
               <span className="inline-flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5" />
-                {job.location}
+                {viewModel.jobLocation}
               </span>
             ) : null}
-            <span>{shortlist.items.length} shortlisted candidates</span>
+            <span>{viewModel.items.length} shortlisted candidates</span>
           </div>
         </div>
 
@@ -261,7 +449,7 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
             (phone numbers, personal email, and internal recruiter notes are hidden).
           </span>
           <span className="font-mono text-[11px] text-slate-500">
-            /s/{shortlist.token}
+            /s/{viewModel.token}
           </span>
         </CardContent>
       </Card>
@@ -276,18 +464,18 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
             <div>
               <p className="text-sm font-semibold text-emerald-950">
-                Feedback saved for {shortlist.items.length} candidate(s)
+                Feedback saved for {viewModel.items.length} candidate(s)
               </p>
               <p className="mt-0.5 text-xs text-emerald-800">
                 {acceptedCount} accepted (moved to{" "}
                 <strong>Client shortlisted</strong>) • {rejectedCount} rejected
-                (moved to <strong>Rejected</strong>). Board and timelines are updated.
+                (moved to <strong>Rejected</strong>). Your recruiter has been notified.
               </p>
             </div>
           </div>
-          {job ? (
+          {canSeeRecruiterLinks && viewModel.jobId ? (
             <Link
-              href={`/jobs/${job.id}`}
+              href={`/jobs/${viewModel.jobId}`}
               onClick={() => setRole("recruiter")}
               className="inline-flex h-8 shrink-0 items-center justify-center rounded-md bg-emerald-700 px-3 text-xs font-medium text-white hover:bg-emerald-800"
             >
@@ -299,12 +487,8 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
 
       {/* Candidate review cards */}
       <div className="space-y-4">
-        {shortlist.items.map((item) => {
-          const app = db.applications.find((a) => a.id === item.applicationId);
-          const candidate = app
-            ? db.candidates.find((c) => c.id === app.candidateId)
-            : undefined;
-          if (!candidate) return null;
+        {viewModel.items.map((item) => {
+          const { candidate } = item;
 
           const draft = drafts[item.applicationId] ?? {
             decision: item.decision,
@@ -457,7 +641,7 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
 
               <CardContent className="space-y-4">
                 <p className="text-sm leading-relaxed text-slate-700">
-                  {candidate.parsedResume.summary}
+                  {candidate.summary}
                 </p>
 
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -480,13 +664,13 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
                   <div className="flex items-center gap-1.5">
                     <Languages className="h-3.5 w-3.5 text-slate-400" />
                     <span className="truncate">
-                      {candidate.parsedResume.languages.join(", ")}
+                      {candidate.languages.join(", ") || "—"}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <BadgeCheck className="h-3.5 w-3.5 text-brand-teal" />
                     <span className="truncate">
-                      {candidate.parsedResume.certifications.join(", ") ||
+                      {candidate.certifications.join(", ") ||
                         "Degree verified"}
                     </span>
                   </div>
@@ -526,7 +710,7 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
       <div className="sticky bottom-4 z-10 flex flex-col gap-3 rounded-xl border border-border bg-white/95 p-4 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">
         <div className="text-xs text-slate-600">
           <span className="font-semibold text-slate-900">
-            {submittedCount} of {shortlist.items.length} submitted
+            {submittedCount} of {viewModel.items.length} submitted
           </span>{" "}
           • {acceptedCount} accept • {rejectedCount} reject
           {hasUnsavedChanges ? (
@@ -541,9 +725,9 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {submittedCount > 0 && job ? (
+          {submittedCount > 0 && canSeeRecruiterLinks && viewModel.jobId ? (
             <Link
-              href={`/jobs/${job.id}`}
+              href={`/jobs/${viewModel.jobId}`}
               onClick={() => setRole("recruiter")}
               className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
@@ -552,16 +736,22 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
           ) : null}
           <Button
             variant={hasUnsavedChanges ? "accent" : "outline"}
-            onClick={handleSubmit}
-            disabled={!hasUnsavedChanges && submittedCount > 0}
+            onClick={() => void handleSubmit()}
+            disabled={submitting || (!hasUnsavedChanges && submittedCount > 0)}
             className="w-full sm:w-auto"
           >
-            <CheckCircle2 className="h-4 w-4" />
-            {hasUnsavedChanges
-              ? `Submit decisions (${unsavedItemsCount})`
-              : submittedCount > 0
-                ? "All changes submitted"
-                : "Submit decisions"}
+            {submitting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4" />
+            )}
+            {submitting
+              ? "Submitting..."
+              : hasUnsavedChanges
+                ? `Submit decisions (${unsavedItemsCount})`
+                : submittedCount > 0
+                  ? "All changes submitted"
+                  : "Submit decisions"}
           </Button>
         </div>
       </div>

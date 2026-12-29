@@ -48,6 +48,7 @@ export interface Job {
 
 export interface ParsedResume {
   fileName: string;
+  storagePath?: string;
   uploadedAt: string;
   status: "uploaded" | "parsed" | "failed";
   summary: string;

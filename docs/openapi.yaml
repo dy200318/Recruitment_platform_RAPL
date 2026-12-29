@@ -1,0 +1,419 @@
+openapi: 3.1.0
+info:
+  title: Right Advisors Recruitment Platform API
+  version: 1.0.0
+  description: >
+    Versioned /api/v1 contract aligned with the Product Development Blueprint (16 Dec 2026, p. 11).
+    Pilot endpoints run as Next.js Route Handlers behind DATA_SOURCE=supabase while enforcing the
+    shared domain rules in lib/rules/* and Supabase RLS. Endpoints marked `x-status: planned`
+    belong to Phases 2–3.
+servers:
+  - url: https://recruitment-platform-rapl.onrender.com/api/v1
+    description: Stage B Live Prototype (Render Web Service)
+  - url: http://localhost:3000/api/v1
+    description: Local development server
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Auth
+  - name: Candidates
+  - name: Resumes
+  - name: Jobs
+  - name: Applications
+  - name: Organisations
+  - name: Shortlists
+  - name: Interviews
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register or initiate passwordless sign-up
+      x-status: planned-phase-2
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, consentAccepted, consentVersion]
+              properties:
+                email: { type: string, format: email }
+                fullName: { type: string }
+                consentAccepted: { type: boolean, const: true }
+                consentVersion: { type: string, example: consent-v1.0 }
+      responses:
+        "202": { description: Verification / magic-link email dispatched }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+  /candidates/me:
+    get:
+      tags: [Candidates]
+      summary: Read authenticated candidate's own profile
+      x-status: planned-phase-2
+      responses:
+        "200":
+          description: Candidate profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Candidate" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      tags: [Candidates]
+      summary: Update authenticated candidate's profile & confirm parsed fields
+      x-status: planned-phase-2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                fullName: { type: string }
+                currentTitle: { type: string }
+                city: { type: string }
+                noticeDays: { type: integer, minimum: 0 }
+                expectedCtc: { type: string }
+                skills: { type: array, items: { type: string } }
+                confirmParsedResume: { type: boolean }
+      responses:
+        "200": { description: Updated candidate profile }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /resumes/upload-url:
+    post:
+      tags: [Resumes]
+      summary: Validate consent/file rules and return a storage path or short-lived signed read URL
+      x-status: template-exists
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agencyId, candidateId, fileName, sizeBytes, consentAccepted, consentVersion]
+              properties:
+                agencyId: { type: string, format: uuid }
+                candidateId: { type: string, format: uuid }
+                fileName: { type: string }
+                mimeType:
+                  type: string
+                  enum:
+                    - application/pdf
+                    - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+                sizeBytes: { type: integer, minimum: 1, maximum: 5242880 }
+                consentAccepted: { type: boolean }
+                consentVersion: { type: string }
+                mode: { type: string, enum: [upload_path, signed_read_url], default: upload_path }
+                storagePath: { type: string }
+      responses:
+        "200":
+          description: Safe storage path (and signedUrl when mode=signed_read_url)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  storagePath: { type: string }
+                  signedUrl: { type: string, format: uri }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /jobs:
+    get:
+      tags: [Jobs]
+      summary: Search published jobs with cursor pagination
+      x-status: planned-phase-3
+      security: []
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: location, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Paginated list of open jobs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Job" } }
+                  nextCursor: { type: [string, "null"] }
+
+  /jobs/{id}:
+    get:
+      tags: [Jobs]
+      summary: Fetch single job details
+      x-status: planned-phase-3
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Job detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /jobs/{id}/applications:
+    post:
+      tags: [Applications]
+      summary: Submit candidate application (unique per job/candidate + idempotency key)
+      x-status: planned-phase-3
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                resumeId: { type: string, format: uuid }
+      responses:
+        "201": { description: Application created }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /applications/me:
+    get:
+      tags: [Applications]
+      summary: List the authenticated candidate's applications and current stages
+      x-status: planned-phase-3
+      responses:
+        "200": { description: Candidate applications }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /applications/{id}/status:
+    patch:
+      tags: [Applications]
+      summary: Move application stage with shared rules & optimistic locking
+      x-status: template-exists
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fromStage, toStage, expectedVersion]
+              properties:
+                fromStage: { $ref: "#/components/schemas/Stage" }
+                toStage: { $ref: "#/components/schemas/Stage" }
+                expectedVersion: { type: integer, minimum: 1 }
+                note: { type: string }
+      responses:
+        "200": { description: Updated application record with incremented version }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /organisations:
+    post:
+      tags: [Organisations]
+      summary: Create an organisation / agency workspace
+      x-status: planned-phase-3
+      responses:
+        "201": { description: Organisation created (pending verification) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /organisations/{id}/members:
+    post:
+      tags: [Organisations]
+      summary: Invite or add a recruiter member with explicit role
+      x-status: planned-phase-3
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: { type: string, format: email }
+                fullName: { type: string }
+                role: { type: string, enum: [admin, lead, recruiter] }
+      responses:
+        "201": { description: Member added }
+        "403": { description: Insufficient role permissions }
+
+  /organisations/{id}/jobs:
+    post:
+      tags: [Organisations]
+      summary: Create a job mandate under the organisation
+      x-status: planned-phase-2
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Job" }
+      responses:
+        "201": { description: Job created }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /organisations/{id}/candidates:
+    get:
+      tags: [Organisations]
+      summary: Search eligible candidates within tenant scope (FTS + filters)
+      x-status: planned-phase-3
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: skill, in: query, schema: { type: string } }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: maxNoticeDays, in: query, schema: { type: integer } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: Paginated eligible candidate results }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /interviews:
+    post:
+      tags: [Interviews]
+      summary: Schedule an interview round for an application
+      x-status: planned-phase-3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [applicationId, scheduledAt]
+              properties:
+                applicationId: { type: string, format: uuid }
+                scheduledAt: { type: string, format: date-time }
+                durationMinutes: { type: integer, default: 45 }
+                mode: { type: string, enum: [video, phone, onsite] }
+                meetingUrl: { type: string, format: uri }
+      responses:
+        "201": { description: Interview scheduled }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /shortlists/{token}/decisions:
+    post:
+      tags: [Shortlists]
+      summary: Submit public client Accept/Reject shortlist decisions (no login required)
+      x-status: template-exists
+      security: []
+      parameters:
+        - { name: token, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decisions]
+              properties:
+                decisions:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [applicationId, decision]
+                    properties:
+                      applicationId: { type: string, format: uuid }
+                      decision: { type: string, enum: [accepted, rejected] }
+                      comment: { type: string }
+      responses:
+        "200": { description: Decisions persisted, stages updated, recruiter notified }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+
+  responses:
+    BadRequest:
+      description: Validation or business-rule violation
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Unauthorized:
+      description: Missing or invalid bearer token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Conflict:
+      description: Optimistic-lock version conflict or duplicate application
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+
+  schemas:
+    Stage:
+      type: string
+      enum:
+        - sourced
+        - screened
+        - submitted
+        - client_shortlisted
+        - interview
+        - offer
+        - joined
+        - rejected
+        - withdrawn
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+        code: { type: string }
+    Job:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        category: { type: string }
+        location: { type: string }
+        openings: { type: integer, minimum: 1 }
+        status: { type: string, enum: [open, on_hold, closed] }
+        compensation: { type: string }
+        summary: { type: string }
+    Candidate:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        fullName: { type: string }
+        email: { type: string, format: email }
+        phone: { type: string }
+        city: { type: string }
+        currentTitle: { type: string }
+        expMonths: { type: integer }
+        noticeDays: { type: integer }
+        expectedCtc: { type: string }
+        skills: { type: array, items: { type: string } }

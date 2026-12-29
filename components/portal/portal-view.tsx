@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
   FileText,
   Loader2,
+  LogIn,
   LogOut,
   Mail,
   ShieldCheck,
@@ -42,10 +44,13 @@ export function PortalView() {
     db,
     isLiveSupabase,
     liveStatus,
+    liveUserEmail,
     portalSession,
     signInPortal,
     signOutPortal,
+    signOutLive,
     createCandidate,
+    uploadCandidateResume,
     updateCandidateProfile,
     pushToast,
   } = useDemoStore();
@@ -88,7 +93,7 @@ export function PortalView() {
     });
   }, [candidate]);
 
-  const handleFileSelected = (file: File | null) => {
+  const handleFileSelected = async (file: File | null) => {
     if (!file) return;
     setUploadError(null);
 
@@ -99,6 +104,38 @@ export function PortalView() {
     });
     if (!check.ok) {
       setUploadError(check.error);
+      return;
+    }
+
+    if (isLiveSupabase) {
+      if (!consentChecked) {
+        setUploadError(
+          "Please accept the consent checkbox before uploading your resume.",
+        );
+        return;
+      }
+      if (!candidate) {
+        setUploadError(
+          "Save your basic profile details below first so we can link your resume.",
+        );
+        return;
+      }
+
+      setUploading(true);
+      const res = await uploadCandidateResume(
+        candidate.id,
+        file,
+        consentChecked,
+      );
+      setUploading(false);
+
+      if (!res.ok) {
+        setUploadError(res.error ?? "Resume upload failed.");
+        return;
+      }
+
+      setUploadedFileName(res.fileName ?? file.name);
+      setSavedConfirmed(false);
       return;
     }
 
@@ -202,8 +239,8 @@ export function PortalView() {
     setSaveError("No sample candidate loaded. Click Reset sample data in the sidebar.");
   };
 
-  // Unauthenticated view (mock sign-up + consent checkbox)
-  if (!portalSession.signedIn) {
+  // Unauthenticated view (real Supabase Auth link in live mode; mocked demo sign-up in Stage A)
+  if (isLiveSupabase ? liveStatus !== "connected" : !portalSession.signedIn) {
     return (
       <div className="mx-auto max-w-md space-y-5 py-4">
         <div className="text-center">
@@ -223,8 +260,9 @@ export function PortalView() {
           <CardHeader>
             <CardTitle>Sign up or continue</CardTitle>
             <CardDescription>
-              Mocked authentication for Stage A (Google / magic link arrives in
-              Stage B via Supabase Auth).
+              {isLiveSupabase
+                ? "Sign in with Google or an email magic link via Supabase Auth."
+                : "Mocked authentication for Stage A (Google / magic link runs live when DATA_SOURCE=supabase)."}
             </CardDescription>
           </CardHeader>
 
@@ -247,47 +285,68 @@ export function PortalView() {
               </span>
             </label>
 
-            <Button
-              type="button"
-              variant="default"
-              disabled={!consentChecked}
-              onClick={() => signInPortal("google")}
-              className="w-full"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              Continue with Google (demo)
-            </Button>
-
-            <div className="relative py-1">
-              <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t border-border" />
-              </div>
-              <div className="relative flex justify-center text-[11px] uppercase">
-                <span className="bg-white px-2 text-muted-foreground">
-                  Or email magic link
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <Input
-                type="email"
-                value={emailInput}
-                onChange={(e) => setEmailInput(e.target.value)}
-                placeholder="you@example.com"
-                aria-label="Email address"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!consentChecked || !emailInput.trim()}
-                onClick={() => signInPortal("email")}
-                className="w-full"
+            {isLiveSupabase ? (
+              <Link
+                href={consentChecked ? "/login" : "#"}
+                aria-disabled={!consentChecked}
+                onClick={(e) => {
+                  if (!consentChecked) e.preventDefault();
+                }}
+                className={cn(
+                  "inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-brand-navy px-4 text-sm font-medium text-white shadow-sm transition-colors",
+                  consentChecked
+                    ? "hover:bg-brand-navy/90"
+                    : "cursor-not-allowed opacity-50",
+                )}
               >
-                <Mail className="h-4 w-4" />
-                Send magic link (demo)
-              </Button>
-            </div>
+                <LogIn className="h-4 w-4" />
+                Continue to Supabase sign-in
+              </Link>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="default"
+                  disabled={!consentChecked}
+                  onClick={() => signInPortal("google")}
+                  className="w-full"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  Continue with Google (demo)
+                </Button>
+
+                <div className="relative py-1">
+                  <div className="absolute inset-0 flex items-center">
+                    <span className="w-full border-t border-border" />
+                  </div>
+                  <div className="relative flex justify-center text-[11px] uppercase">
+                    <span className="bg-white px-2 text-muted-foreground">
+                      Or email magic link
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Input
+                    type="email"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    placeholder="you@example.com"
+                    aria-label="Email address"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!consentChecked || !emailInput.trim()}
+                    onClick={() => signInPortal("email")}
+                    className="w-full"
+                  >
+                    <Mail className="h-4 w-4" />
+                    Send magic link (demo)
+                  </Button>
+                </div>
+              </>
+            )}
 
             {!consentChecked ? (
               <p className="text-center text-[11px] text-amber-700">
@@ -312,16 +371,27 @@ export function PortalView() {
             Welcome, {candidate?.fullName ?? "Candidate"}
           </h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Consent recorded: <span className="font-mono">{portalSession.consentVersion}</span>
-            {portalSession.consentGivenAt
-              ? ` • ${formatShortDate(portalSession.consentGivenAt)}`
-              : ""}
+            {isLiveSupabase
+              ? `Signed in via Supabase${liveUserEmail ? ` (${liveUserEmail})` : ""} • Consent policy: ${portalSession.consentVersion}`
+              : (
+                <>
+                  Consent recorded:{" "}
+                  <span className="font-mono">{portalSession.consentVersion}</span>
+                  {portalSession.consentGivenAt
+                    ? ` • ${formatShortDate(portalSession.consentGivenAt)}`
+                    : ""}
+                </>
+              )}
           </p>
         </div>
 
-        <Button variant="outline" size="sm" onClick={signOutPortal}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={isLiveSupabase ? signOutLive : signOutPortal}
+        >
           <LogOut className="h-3.5 w-3.5" />
-          Sign out (demo)
+          {isLiveSupabase ? "Sign out" : "Sign out (demo)"}
         </Button>
       </div>
 
@@ -456,6 +526,29 @@ export function PortalView() {
         </CardHeader>
 
         <CardContent className="space-y-5 p-5">
+          {/* Live consent confirmation required prior to private Storage upload */}
+          {isLiveSupabase ? (
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+              <input
+                type="checkbox"
+                checked={consentChecked}
+                onChange={(e) => {
+                  setConsentChecked(e.target.checked);
+                  if (e.target.checked) setUploadError(null);
+                }}
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-teal focus:ring-brand-teal"
+              />
+              <span>
+                I record explicit consent to store this resume in the private{" "}
+                <span className="font-mono text-[11px]">resumes</span> bucket{" "}
+                <span className="font-mono text-[11px] text-slate-500">
+                  ({portalSession.consentVersion})
+                </span>
+                .
+              </span>
+            </label>
+          ) : null}
+
           {/* Upload box */}
           <div>
             <input
@@ -464,7 +557,7 @@ export function PortalView() {
               accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
               className="sr-only"
               onChange={(e) => {
-                handleFileSelected(e.target.files?.[0] ?? null);
+                void handleFileSelected(e.target.files?.[0] ?? null);
                 e.currentTarget.value = "";
               }}
             />
@@ -480,11 +573,13 @@ export function PortalView() {
               )}
               <p className="mt-2 text-sm font-semibold text-slate-900">
                 {uploading
-                  ? "Parsing resume (simulated)..."
+                  ? isLiveSupabase
+                    ? "Uploading to private Supabase Storage..."
+                    : "Parsing resume (simulated)..."
                   : "Click to upload resume (PDF or DOCX)"}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Max 5 MB • Stored in a private Supabase bucket in Stage B
+                Max 5 MB • Private bucket with short-lived signed URLs
               </p>
               {(uploadedFileName ?? candidate?.parsedResume.fileName) ? (
                 <span className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200">

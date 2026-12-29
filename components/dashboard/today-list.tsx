@@ -23,7 +23,7 @@ export function TodayList({
   upcomingInterviews,
   pendingShortlists,
 }: TodayListProps) {
-  const { setActiveShortlistToken } = useDemoStore();
+  const { isLiveSupabase, setActiveShortlistToken } = useDemoStore();
 
   return (
     <Card className="h-fit">
@@ -55,7 +55,11 @@ export function TodayList({
               {pendingShortlists.map(({ shortlist, job, client, pendingCount, totalCount }) => (
                 <Link
                   key={shortlist.id}
-                  href="/s/demo-shortlist-01"
+                  href={
+                    isLiveSupabase
+                      ? `/s/${shortlist.token}`
+                      : "/s/demo-shortlist-01"
+                  }
                   onClick={() => setActiveShortlistToken(shortlist.token)}
                   className="group block rounded-lg border border-violet-200/80 bg-violet-50/40 p-3 transition-colors hover:border-violet-300 hover:bg-violet-50"
                 >

@@ -105,3 +105,30 @@ export function validateConsentRecord(input: {
 
   return { ok: true };
 }
+
+export function sanitizeFileName(rawName: string): string {
+  const base = rawName.split(/[\\/]/).pop() ?? "resume.pdf";
+  const cleaned = base
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return cleaned || "resume.pdf";
+}
+
+/**
+ * Generates an agency/candidate-scoped Storage object path that matches the
+ * RLS folder policies in `supabase/migrations/0001_init.sql`:
+ *   `<agencyId>/<candidateId>/<timestamp>-<safeFileName>`
+ */
+export function buildSafeResumeStoragePath(input: {
+  agencyId: string;
+  candidateId: string;
+  fileName: string;
+  nowMs?: number;
+}): string {
+  const agency = input.agencyId.replace(/[^a-zA-Z0-9-]/g, "");
+  const candidate = input.candidateId.replace(/[^a-zA-Z0-9-]/g, "");
+  const safeName = sanitizeFileName(input.fileName);
+  const stamp = input.nowMs ?? Date.now();
+  return `${agency}/${candidate}/${stamp}-${safeName}`;
+}

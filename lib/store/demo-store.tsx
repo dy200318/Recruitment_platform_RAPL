@@ -24,6 +24,7 @@ import {
 } from "@/lib/data/mock";
 import {
   moveApplicationStageRemote,
+  recordConsentRemote,
   submitShortlistDecisionsRemote,
 } from "@/lib/data/supabase";
 import {
@@ -33,11 +34,18 @@ import {
   createJobLive,
   createShortlistLive,
   fetchLiveDatabase,
+  insertParsedResumeLive,
   markAllNotificationsReadLive,
   markNotificationReadLive,
   updateCandidateProfileLive,
+  uploadResumeFileLive,
   type LiveIdMaps,
 } from "@/lib/data/supabase/live-db";
+import {
+  buildSafeResumeStoragePath,
+  validateConsentRecord,
+  validateResumeUpload,
+} from "@/lib/rules/privacy";
 import type {
   Candidate,
   DashboardSummary,
@@ -139,6 +147,16 @@ interface DemoStoreValue {
   ) => void;
   addNote: (applicationId: string, body: string) => void;
   confirmCandidateResume: (candidateId: string) => void;
+  uploadCandidateResume: (
+    candidateId: string,
+    file: File,
+    consentAccepted: boolean,
+  ) => Promise<{
+    ok: boolean;
+    error?: string;
+    fileName?: string;
+    storagePath?: string;
+  }>;
   updateCandidateProfile: (
     candidateId: string,
     patch: Partial<
@@ -549,7 +567,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
                 (a) => applicationIds.includes(a.id) && a.stage === "screened",
               );
               for (const app of screenedMoves) {
-                await moveApplicationStageRemote({
+                const moveRes = await moveApplicationStageRemote({
                   accessToken: token,
                   applicationId: app.id,
                   fromStage: "screened",
@@ -557,6 +575,11 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
                   expectedVersion: app.version,
                   note: "Included in client shortlist link",
                 });
+                if (!moveRes.ok) {
+                  throw new Error(
+                    moveRes.error ?? "Failed to promote screened candidate.",
+                  );
+                }
               }
               await refreshLiveData();
             })
@@ -793,6 +816,109 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     [isLiveSupabase, liveMeta, pushToast],
   );
 
+  const uploadCandidateResume = useCallback(
+    async (
+      candidateId: string,
+      file: File,
+      consentAccepted: boolean,
+    ): Promise<{
+      ok: boolean;
+      error?: string;
+      fileName?: string;
+      storagePath?: string;
+    }> => {
+      const consent = validateConsentRecord({
+        accepted: consentAccepted,
+        version: portalSession.consentVersion,
+      });
+      if (!consent.ok) {
+        return { ok: false, error: consent.error };
+      }
+
+      const inferredMime =
+        file.type ||
+        (file.name.toLowerCase().endsWith(".docx")
+          ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          : "application/pdf");
+
+      const check = validateResumeUpload({
+        fileName: file.name,
+        mimeType: inferredMime,
+        sizeBytes: file.size,
+      });
+      if (!check.ok) {
+        return { ok: false, error: check.error };
+      }
+
+      if (!isLiveSupabase) {
+        return { ok: true, fileName: file.name };
+      }
+
+      const token = getAccessToken();
+      if (!token || !liveMeta?.agencyId) {
+        return {
+          ok: false,
+          error: "Sign in via /login before uploading a resume to private storage.",
+        };
+      }
+
+      const storagePath = buildSafeResumeStoragePath({
+        agencyId: liveMeta.agencyId,
+        candidateId,
+        fileName: file.name,
+      });
+      const existing = db.candidates.find((c) => c.id === candidateId);
+
+      try {
+        await uploadResumeFileLive(token, storagePath, file, inferredMime);
+        const consentRes = await recordConsentRemote({
+          accessToken: token,
+          agencyId: liveMeta.agencyId,
+          candidateId,
+          consentVersion: portalSession.consentVersion,
+          accepted: true,
+          source: "candidate_portal",
+        });
+        if (!consentRes.ok) {
+          throw new Error(consentRes.error);
+        }
+        await insertParsedResumeLive(token, {
+          agencyId: liveMeta.agencyId,
+          candidateId,
+          storagePath,
+          fileName: file.name,
+          mimeType: inferredMime,
+          fileSizeBytes: file.size,
+          summary:
+            existing?.parsedResume.summary ||
+            "Resume uploaded to private storage — review and confirm extracted details.",
+          skills: existing?.skills ?? [],
+        });
+        await refreshLiveData();
+        pushToast({
+          title: "Resume saved to private storage",
+          description: `${file.name} uploaded with consent recorded. Review fields and click Confirm & save profile.`,
+          variant: "success",
+        });
+        return { ok: true, fileName: file.name, storagePath };
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Failed to upload resume to Supabase Storage.";
+        return { ok: false, error: msg };
+      }
+    },
+    [
+      isLiveSupabase,
+      liveMeta,
+      db.candidates,
+      portalSession.consentVersion,
+      pushToast,
+      refreshLiveData,
+    ],
+  );
+
   const updateCandidateProfile = useCallback(
     (
       candidateId: string,
@@ -927,6 +1053,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       submitShortlistDecisions,
       addNote,
       confirmCandidateResume,
+      uploadCandidateResume,
       updateCandidateProfile,
       resetDemoData,
       notifications,
@@ -961,6 +1088,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       submitShortlistDecisions,
       addNote,
       confirmCandidateResume,
+      uploadCandidateResume,
       updateCandidateProfile,
       resetDemoData,
       notifications,

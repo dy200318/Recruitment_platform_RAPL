@@ -23,10 +23,29 @@ const ROLE_OPTIONS: {
 ];
 
 export function RoleSwitcher() {
-  const { role, setRole } = useDemoStore();
+  const { db, isLiveSupabase, activeShortlistToken, role, setRole, pushToast } =
+    useDemoStore();
   const router = useRouter();
 
+  const liveClientHref =
+    db.shortlists.find((s) => s.token === activeShortlistToken)?.token ??
+    db.shortlists[0]?.token;
+
   const handleSwitch = (opt: (typeof ROLE_OPTIONS)[number]) => {
+    if (opt.id === "client" && isLiveSupabase) {
+      if (!liveClientHref) {
+        pushToast({
+          title: "No shortlist created yet",
+          description:
+            "Open a job board and click Submit for client review to generate a live shortlist link.",
+          variant: "warning",
+        });
+        return;
+      }
+      setRole("client");
+      router.push(`/s/${liveClientHref}`);
+      return;
+    }
     setRole(opt.id);
     router.push(opt.href);
   };

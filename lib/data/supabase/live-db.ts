@@ -142,6 +142,7 @@ interface DbJob {
 
 interface DbCandidate {
   id: string;
+  agency_id: string;
   full_name: string;
   email: string;
   phone: string;
@@ -158,6 +159,7 @@ interface DbCandidate {
 interface DbParsedResume {
   id: string;
   candidate_id: string;
+  storage_path: string;
   file_name: string;
   uploaded_at: string;
   parse_status: "uploaded" | "parsed" | "failed";
@@ -265,7 +267,11 @@ export async function fetchLiveDatabase(
   ]);
 
   const currentRec = rawRecruiters.find((r) => r.auth_user_id === user.id);
-  const agencyId = currentRec?.agency_id ?? rawRecruiters[0]?.agency_id ?? "";
+  const agencyId =
+    currentRec?.agency_id ??
+    rawRecruiters[0]?.agency_id ??
+    rawCandidates[0]?.agency_id ??
+    "";
 
   const jobUuidBySlug: Record<string, string> = {};
   const jobSlugByUuid: Record<string, string> = {};
@@ -329,6 +335,7 @@ export async function fetchLiveDatabase(
       skills: c.skills ?? [],
       parsedResume: {
         fileName: pr?.file_name ?? "No resume uploaded",
+        storagePath: pr?.storage_path || undefined,
         uploadedAt: pr?.uploaded_at ?? new Date().toISOString(),
         status: pr?.parse_status ?? "uploaded",
         summary: pr?.summary ?? "Resume not uploaded yet.",
@@ -703,6 +710,67 @@ export async function updateCandidateProfileLive(
   return sbPatch<DbCandidate[]>(
     `candidates?id=eq.${candidateId}`,
     payload,
+    accessToken,
+  );
+}
+
+export async function uploadResumeFileLive(
+  accessToken: string,
+  storagePath: string,
+  file: File,
+  mimeType: string,
+): Promise<void> {
+  const res = getSupabaseConfig();
+  if (!res.ok) {
+    throw new Error(`Supabase config missing: ${res.missing.join(", ")}`);
+  }
+  const cleanPath = storagePath.replace(/^\/+/, "");
+  const response = await fetch(
+    `${res.config.url}/storage/v1/object/resumes/${cleanPath}`,
+    {
+      method: "POST",
+      headers: {
+        apikey: res.config.anonKey,
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": mimeType,
+        "x-upsert": "true",
+      },
+      body: file,
+    },
+  );
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`Resume upload failed (${response.status}): ${body}`);
+  }
+}
+
+export async function insertParsedResumeLive(
+  accessToken: string,
+  input: {
+    agencyId: string;
+    candidateId: string;
+    storagePath: string;
+    fileName: string;
+    mimeType: string;
+    fileSizeBytes: number;
+    summary: string;
+    skills: string[];
+  },
+) {
+  return sbPost<DbParsedResume[]>(
+    "parsed_resumes",
+    {
+      agency_id: input.agencyId,
+      candidate_id: input.candidateId,
+      storage_path: input.storagePath,
+      file_name: input.fileName,
+      mime_type: input.mimeType,
+      file_size_bytes: input.fileSizeBytes,
+      parse_status: "uploaded",
+      summary: input.summary,
+      skills: input.skills,
+      confirmed: false,
+    },
     accessToken,
   );
 }

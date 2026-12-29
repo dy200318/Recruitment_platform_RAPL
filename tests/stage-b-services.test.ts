@@ -4,6 +4,7 @@ import {
   buildSafeResumeStoragePath,
   handleMoveStage,
   handleResumeUploadCheck,
+  resolveDecisionEmailEntries,
   sanitizeFileName,
 } from "@/lib/server/handlers";
 import {
@@ -153,5 +154,38 @@ describe("Stage B server handlers", () => {
     expect(url).toBe(
       "https://example.supabase.co/auth/v1/authorize?provider=google&redirect_to=https%3A%2F%2Fright-advisors-demo.onrender.com%2Fportal",
     );
+  });
+
+  it("preserves distinct candidate names when multiple candidates share the same shortlist decision", () => {
+    const entries = resolveDecisionEmailEntries(
+      [
+        {
+          candidateName: "Meera Krishnan",
+          decision: "accepted",
+          comment: "Strong ICU background",
+        },
+        {
+          candidateName: "Lakshmi Menon",
+          decision: "accepted",
+          comment: "Good German level",
+        },
+        {
+          candidateName: "Deepak Mathew",
+          decision: "rejected",
+          comment: null,
+        },
+      ],
+      [
+        { applicationId: "app-1", decision: "accepted", comment: "Strong ICU background" },
+        { applicationId: "app-2", decision: "accepted", comment: "Good German level" },
+        { applicationId: "app-3", decision: "rejected" },
+      ],
+    );
+
+    expect(entries).toEqual([
+      { candidateName: "Meera Krishnan", decision: "accepted", comment: "Strong ICU background" },
+      { candidateName: "Lakshmi Menon", decision: "accepted", comment: "Good German level" },
+      { candidateName: "Deepak Mathew", decision: "rejected", comment: undefined },
+    ]);
   });
 });
