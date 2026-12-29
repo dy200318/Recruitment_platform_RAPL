@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  AlertCircle,
   ArrowUpRight,
   Clock,
   Download,
@@ -10,6 +11,7 @@ import {
   MapPin,
   Search,
   UserCheck,
+  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -47,10 +49,43 @@ export function CandidateDirectoryView() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const sp = new URLSearchParams(window.location.search);
-    const initialQ = sp.get("q");
-    if (initialQ) setQuery(initialQ);
+    const syncFromUrl = () => {
+      const sp = new URLSearchParams(window.location.search);
+      setQuery(sp.get("q") ?? "");
+      setPage(1);
+    };
+    const handleQuickSearchEvent = (evt: Event) => {
+      const customEvt = evt as CustomEvent<{ q?: string }>;
+      setQuery(customEvt.detail?.q ?? "");
+      setPage(1);
+    };
+
+    syncFromUrl();
+    window.addEventListener("popstate", syncFromUrl);
+    window.addEventListener("ra:candidate-search", handleQuickSearchEvent);
+    return () => {
+      window.removeEventListener("popstate", syncFromUrl);
+      window.removeEventListener("ra:candidate-search", handleQuickSearchEvent);
+    };
   }, []);
+
+  const hasActiveFilters = Boolean(
+    query.trim() ||
+      cityFilter.trim() ||
+      stageFilter !== "all" ||
+      maxNoticeDays.trim(),
+  );
+
+  const handleClearFilters = () => {
+    setQuery("");
+    setCityFilter("");
+    setStageFilter("all");
+    setMaxNoticeDays("");
+    setPage(1);
+    if (typeof window !== "undefined" && window.location.search) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  };
 
   const cities = useMemo(() => {
     const set = new Set(db.candidates.map((c) => c.city).filter(Boolean));
@@ -269,9 +304,40 @@ export function CandidateDirectoryView() {
               </Link>
             </div>
           ) : rows.length === 0 ? (
-            <div className="p-8 text-center text-sm text-muted-foreground">
-              No candidates match your current filters.
-            </div>
+            hasActiveFilters ? (
+              <div
+                role="alert"
+                className="m-5 flex flex-col items-center justify-center gap-3 rounded-xl border border-rose-200 bg-rose-50 px-6 py-10 text-center"
+              >
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-600 ring-1 ring-rose-200">
+                  <AlertCircle className="h-6 w-6" />
+                </div>
+                <div className="max-w-md space-y-1">
+                  <h3 className="text-base font-bold text-rose-950">
+                    Candidate not found
+                  </h3>
+                  <p className="text-xs leading-relaxed text-rose-800">
+                    {query.trim()
+                      ? `No candidate matched "${query.trim()}". Check the spelling or try a different name, skill, city, or filter.`
+                      : "No candidates matched your selected location, stage, or notice-period filters."}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleClearFilters}
+                  className="mt-1 border-rose-300 bg-white text-rose-800 hover:bg-rose-100"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Clear search &amp; filters
+                </Button>
+              </div>
+            ) : (
+              <div className="p-8 text-center text-sm text-muted-foreground">
+                No candidates added yet.
+              </div>
+            )
           ) : (
             pageItems.map(({ candidate, application, job }) => (
               <Link

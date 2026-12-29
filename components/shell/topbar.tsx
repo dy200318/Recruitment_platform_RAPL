@@ -16,7 +16,8 @@ interface TopBarProps {
 export function TopBar({ onOpenMenu }: TopBarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { role, isLiveSupabase, liveStatus, liveUserEmail } = useDemoStore();
+  const { db, role, isLiveSupabase, liveStatus, liveUserEmail, pushToast } =
+    useDemoStore();
   const [quickQuery, setQuickQuery] = useState("");
 
   const navLinks = [
@@ -55,7 +56,33 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
   const handleQuickSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = quickQuery.trim();
-    router.push(q ? `/candidates?q=${encodeURIComponent(q)}` : "/candidates");
+    const targetUrl = q ? `/candidates?q=${encodeURIComponent(q)}` : "/candidates";
+    router.push(targetUrl);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("ra:candidate-search", { detail: { q } }));
+    }
+
+    if (q && (!isLiveSupabase || liveStatus === "connected")) {
+      const needle = q.toLowerCase();
+      const hasMatch = db.candidates.some((cand) => {
+        const app = db.applications.find((a) => a.candidateId === cand.id);
+        const job = app ? db.jobs.find((j) => j.id === app.jobId) : undefined;
+        return (
+          cand.fullName.toLowerCase().includes(needle) ||
+          cand.currentRole.toLowerCase().includes(needle) ||
+          cand.city.toLowerCase().includes(needle) ||
+          cand.skills.some((s) => s.toLowerCase().includes(needle)) ||
+          (job?.title.toLowerCase().includes(needle) ?? false)
+        );
+      });
+      if (!hasMatch) {
+        pushToast({
+          title: "Candidate not found",
+          description: `No candidate matched "${q}". Check spelling or clear filters.`,
+          variant: "error",
+        });
+      }
+    }
   };
 
   return (
