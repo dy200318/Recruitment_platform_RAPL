@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   Clock,
   Download,
+  Lock,
   MapPin,
   Search,
   UserCheck,
@@ -247,12 +248,25 @@ export function CandidateDirectoryView() {
 
         <CardContent className="divide-y divide-border p-0">
           {isLiveSupabase && liveStatus === "unauthenticated" ? (
-            <div className="p-8 text-center text-sm text-muted-foreground">
-              Sign in at{" "}
-              <Link href="/login" className="font-semibold text-brand-navy underline">
-                /login
-              </Link>{" "}
-              to search live tenant-scoped candidates.
+            <div className="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-brand-navy ring-1 ring-blue-100">
+                <Lock className="h-5 w-5" />
+              </div>
+              <div className="max-w-sm space-y-1">
+                <h3 className="text-base font-bold text-slate-900">
+                  Recruiter sign-in required
+                </h3>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Sign in to your Right Advisors workspace to search and filter
+                  private, tenant-scoped candidates.
+                </p>
+              </div>
+              <Link
+                href="/login"
+                className="mt-1 inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-brand-navy px-5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-brand-royal"
+              >
+                Sign in to continue →
+              </Link>
             </div>
           ) : rows.length === 0 ? (
             <div className="p-8 text-center text-sm text-muted-foreground">

@@ -228,7 +228,7 @@ export function JobDiscoveryView() {
         <Card>
           <CardContent className="p-10 text-center text-sm text-muted-foreground">
             {isLiveSupabase && liveStatus !== "connected" && allJobs.length === 0
-              ? "Public job search activates once migration 0004 (list_open_jobs RPC) is applied, or sign in to view live mandates."
+              ? "No open roles published right now. Check back soon or sign in to manage mandates."
               : "No open roles match your filters."}
           </CardContent>
         </Card>
