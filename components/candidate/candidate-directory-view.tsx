@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -20,8 +20,10 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Pagination } from "@/components/ui/pagination";
 import { insertAuditLogLive } from "@/lib/data/supabase/live-db";
 import { buildCandidatesCsv } from "@/lib/rules/csv";
+import { paginateItems } from "@/lib/rules/job-insights";
 import { ALL_STAGES, STAGE_META } from "@/lib/rules/stages";
 import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
 import type { Stage } from "@/lib/types";
@@ -40,6 +42,14 @@ export function CandidateDirectoryView() {
   const [cityFilter, setCityFilter] = useState("");
   const [stageFilter, setStageFilter] = useState<Stage | "all">("all");
   const [maxNoticeDays, setMaxNoticeDays] = useState("");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const initialQ = sp.get("q");
+    if (initialQ) setQuery(initialQ);
+  }, []);
 
   const cities = useMemo(() => {
     const set = new Set(db.candidates.map((c) => c.city).filter(Boolean));
@@ -85,6 +95,11 @@ export function CandidateDirectoryView() {
         );
       });
   }, [db.candidates, db.applications, db.jobs, query, cityFilter, stageFilter, maxNoticeDays]);
+
+  const { pageItems, page: safePage, totalPages } = useMemo(
+    () => paginateItems(rows, page, 10),
+    [rows, page],
+  );
 
   const handleExportCsv = async () => {
     const csv = buildCandidatesCsv(
@@ -244,7 +259,7 @@ export function CandidateDirectoryView() {
               No candidates match your current filters.
             </div>
           ) : (
-            rows.map(({ candidate, application, job }) => (
+            pageItems.map(({ candidate, application, job }) => (
               <Link
                 key={candidate.id}
                 href={`/candidates/${candidate.id}`}
@@ -300,6 +315,15 @@ export function CandidateDirectoryView() {
           )}
         </CardContent>
       </Card>
+
+      <Pagination
+        page={safePage}
+        totalPages={totalPages}
+        onPageChange={(next) => {
+          setPage(next);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }}
+      />
     </div>
   );
 }

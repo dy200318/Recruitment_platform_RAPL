@@ -20,7 +20,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Pagination } from "@/components/ui/pagination";
 import { listOpenJobsRemote, type PublicOpenJob } from "@/lib/data/supabase";
+import { paginateItems } from "@/lib/rules/job-insights";
 import { useDemoStore } from "@/lib/store/demo-store";
 
 export function JobDiscoveryView() {
@@ -40,6 +42,7 @@ export function JobDiscoveryView() {
   const [publicJobs, setPublicJobs] = useState<PublicOpenJob[] | null>(null);
   const [loadingPublic, setLoadingPublic] = useState(false);
   const [applyingJobId, setApplyingJobId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
 
   const activeCandidate =
     db.candidates.find((c) => c.id === portalSession.candidateId) ??
@@ -126,6 +129,11 @@ export function JobDiscoveryView() {
       );
     });
   }, [allJobs, query, locationFilter, categoryFilter]);
+
+  const { pageItems, page: safePage, totalPages } = useMemo(
+    () => paginateItems(filteredJobs, page, 6),
+    [filteredJobs, page],
+  );
 
   const handleApply = async (jobId: string) => {
     if (!activeCandidate) {
@@ -225,8 +233,9 @@ export function JobDiscoveryView() {
           </CardContent>
         </Card>
       ) : (
+        <div className="space-y-4">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {filteredJobs.map((job) => {
+          {pageItems.map((job) => {
             const alreadyApplied = appliedJobIds.has(job.id);
             const busy = applyingJobId === job.id;
 
@@ -308,6 +317,15 @@ export function JobDiscoveryView() {
               </Card>
             );
           })}
+        </div>
+        <Pagination
+          page={safePage}
+          totalPages={totalPages}
+          onPageChange={(next) => {
+            setPage(next);
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          }}
+        />
         </div>
       )}
     </div>

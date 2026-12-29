@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -57,6 +57,13 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [drawerCandidateId, setDrawerCandidateId] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [viewFilter, setViewFilter] = useState<"all" | "hot">("all");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    setViewFilter(sp.get("view") === "hot" ? "hot" : "all");
+  }, []);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -271,21 +278,36 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
         </div>
 
         {/* Helpful hint strip */}
-        <p className="mt-3 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
-          {selectionMode ? (
-            <span className="font-medium text-brand-teal">
-              Selection mode: only <strong>Screened</strong> and{" "}
-              <strong>Submitted</strong> candidates can be sent to the client.
-              Selected Screened cards automatically move to Submitted.
+        {viewFilter === "hot" ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <span>
+              <strong>Hot Leads focus:</strong> showing active screened, submitted, shortlisted, interview, and offer stages.
             </span>
-          ) : (
-            <>
-              Drag cards between columns (or use the stage dropdown on any card on mobile).
-              Try dragging <strong>Screened → Submitted</strong> (allowed) vs.{" "}
-              <strong>Sourced → Offer</strong> (blocked by stage rules).
-            </>
-          )}
-        </p>
+            <button
+              type="button"
+              onClick={() => setViewFilter("all")}
+              className="font-bold text-brand-navy hover:underline"
+            >
+              Show all 9 stages
+            </button>
+          </div>
+        ) : (
+          <p className="mt-3 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
+            {selectionMode ? (
+              <span className="font-medium text-brand-teal">
+                Selection mode: only <strong>Screened</strong> and{" "}
+                <strong>Submitted</strong> candidates can be sent to the client.
+                Selected Screened cards automatically move to Submitted.
+              </span>
+            ) : (
+              <>
+                Drag cards between columns (or use the stage dropdown on any card on mobile).
+                Try dragging <strong>Screened → Submitted</strong> (allowed) vs.{" "}
+                <strong>Sourced → Offer</strong> (blocked by stage rules).
+              </>
+            )}
+          </p>
+        )}
       </div>
 
       {/* Inline blocked-move banner */}
@@ -322,7 +344,18 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
       >
         <div className="pipeline-scroll -mx-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
           <div className="flex items-stretch gap-3">
-            {ALL_STAGES.map((stage) => (
+            {(viewFilter === "hot"
+              ? ALL_STAGES.filter((s) =>
+                  [
+                    "screened",
+                    "submitted",
+                    "client_shortlisted",
+                    "interview",
+                    "offer",
+                  ].includes(s),
+                )
+              : ALL_STAGES
+            ).map((stage) => (
               <StageColumn
                 key={stage}
                 stage={stage}

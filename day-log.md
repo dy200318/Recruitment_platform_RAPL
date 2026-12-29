@@ -150,3 +150,14 @@
   - Upgraded `components/candidate/candidate-profile-view.tsx` with tear-off calendar tile, 1-click IST slot chips, `Add / View on Google Calendar` link, Job Post Information box, `Schedule Interview` / `Cancel Interview` (`cancelInterview` added in `demo-store.tsx` + nullable `scheduleInterviewLive`), and amber WhatsApp chat bar
   - Upgraded `/jobs` and `/candidates` with royal-blue location dropdown + rounded search hero bars
   - Also fixed `Unexpected end of JSON input` on Supabase `Prefer: return=minimal` responses (`24bc0a0` pushed earlier)
+
+## 29 Dec 2026 — Phase 7 (WorkIndia-Inspired UX & Query Optimization)
+**Done when:** Lean full-width top-nav shell frees 256px on desktop, dashboard renders 3-bucket diagnostic job cards with inline `See Why →`, nudge card, `?view=hot` / `?q=` deep links, pagination, floating `? Help` pill, `0005_dashboard_summary_rpc.sql` dry-runs cleanly, and lint/tests/types/both builds pass.
+
+- **Done:**
+  - Replaced desktop 256px left rail with lean single-row top bar in `components/shell/topbar.tsx`, `app-shell.tsx`, and `sidebar.tsx` (`drawerOnly` keeps mobile/mandates drawer intact)
+  - Added floating bottom-right `? Help` pill (`components/shell/help-fab.tsx`) and WorkIndia-style `Pagination` (`components/ui/pagination.tsx`)
+  - Added pure helpers in `lib/rules/job-insights.ts` (`computeJobHealthMetrics`, `paginateItems`, `getPaginationRange`) + `tests/phase7-optimization.test.ts`
+  - Upgraded `components/dashboard/dashboard-view.tsx` with 3-bucket job cards (`Responses` / `Hot Leads` / `Candidates •`), inline diagnostic strip (`See Why →`), unconfirmed-resume inline nudge card, and pagination (`pageSize = 5`)
+  - Wired `?q=` quick search initialization in `candidate-directory-view.tsx`, `?view=hot` filtered mode in `pipeline-board.tsx`, and pagination on `/jobs` and `/candidates`
+  - Added `supabase/migrations/0005_dashboard_summary_rpc.sql` (`get_job_dashboard_page`, recruiter-only — **applied & verified on `duetwiflvuanturnegxt`**, `anon` blocked)

@@ -22,9 +22,14 @@ import { cn } from "@/lib/utils";
 interface SidebarProps {
   mobileOpen: boolean;
   onClose: () => void;
+  drawerOnly?: boolean;
 }
 
-export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
+export function Sidebar({
+  mobileOpen,
+  onClose,
+  drawerOnly = false,
+}: SidebarProps) {
   const pathname = usePathname();
   const {
     db,
@@ -286,14 +291,16 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
 
   return (
     <>
-      {/* Desktop sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-64">
-        {content}
-      </aside>
+      {/* Desktop sidebar rail (disabled when lean top-nav shell uses drawerOnly) */}
+      {!drawerOnly ? (
+        <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-64">
+          {content}
+        </aside>
+      ) : null}
 
-      {/* Mobile drawer */}
+      {/* Slide-over navigation drawer */}
       {mobileOpen ? (
-        <div className="fixed inset-0 z-40 lg:hidden">
+        <div className={cn("fixed inset-0 z-40", !drawerOnly && "lg:hidden")}>
           <div
             className="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px]"
             onClick={onClose}
