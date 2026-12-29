@@ -501,7 +501,7 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
+    <div className="mx-auto max-w-4xl space-y-5 pb-6">
       {/* Top context bar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         {canSeeRecruiterLinks ? (
@@ -582,16 +582,17 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
             </div>
           </div>
 
-          <div className="mt-5 flex items-center justify-between gap-1 overflow-x-auto pb-1">
+          {/* 4-step tracker: fixed-height top row on a 4-col grid so circles & lines stay razor-straight on every screen size */}
+          <div className="mt-5 grid grid-cols-4 items-start">
             {trackerSteps.map((step, idx) => (
               <div
                 key={step.label}
-                className="flex min-w-[78px] flex-1 flex-col items-center gap-1.5"
+                className="flex min-w-0 flex-col items-center gap-1.5"
               >
-                <div className="flex w-full items-center">
+                <div className="flex h-7 w-full items-center">
                   <div
                     className={cn(
-                      "h-1 flex-1 rounded-full",
+                      "h-1 flex-1",
                       idx === 0
                         ? "bg-transparent"
                         : step.state === "done" || step.state === "active"
@@ -601,7 +602,7 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
                   />
                   <span
                     className={cn(
-                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2",
+                      "relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2",
                       step.state === "done"
                         ? "border-emerald-600 bg-emerald-600 text-white"
                         : step.state === "active"
@@ -615,7 +616,7 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
                   </span>
                   <div
                     className={cn(
-                      "h-1 flex-1 rounded-full",
+                      "h-1 flex-1",
                       idx === trackerSteps.length - 1
                         ? "bg-transparent"
                         : step.state === "done"
@@ -626,7 +627,7 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
                 </div>
                 <span
                   className={cn(
-                    "text-center text-[11px] font-bold leading-tight",
+                    "px-0.5 text-center text-[10px] font-bold leading-tight sm:text-[11px]",
                     step.state === "done"
                       ? "text-emerald-700"
                       : step.state === "active"
@@ -946,12 +947,12 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
                         </p>
                       </div>
 
-                      <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
-                        <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">
+                      <div className="inline-flex max-w-full items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
+                        <span className="shrink-0 rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">
                           PDF
                         </span>
-                        <FileText className="h-3.5 w-3.5 text-slate-400" />
-                        <span className="truncate font-medium text-slate-800">
+                        <FileText className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        <span className="min-w-0 truncate font-medium text-slate-800">
                           {candidate.resumeFileName}
                         </span>
                       </div>
@@ -1091,8 +1092,8 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
         </div>
       )}
 
-      {/* Sticky submit footer */}
-      <div className="sticky bottom-4 z-10 flex flex-col gap-3 rounded-xl border border-border bg-white/95 p-4 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between">
+      {/* Sticky submit footer (pinned on tablet/desktop only so mobile viewport stays unobstructed) */}
+      <div className="z-10 flex flex-col gap-3 rounded-xl border border-border bg-white/95 p-4 shadow-lg backdrop-blur sm:flex-row sm:items-center sm:justify-between md:sticky md:bottom-4">
         <div className="text-xs text-slate-600">
           <span className="font-semibold text-slate-900">
             {submittedCount} of {viewModel.items.length} submitted

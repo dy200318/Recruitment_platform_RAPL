@@ -441,15 +441,15 @@ export function PortalView() {
                 {/* Progress bar */}
                 {!isTerminalNegative ? (
                   <div className="mt-4 overflow-x-auto pb-1">
-                    <div className="flex min-w-[460px] items-center justify-between gap-1">
+                    <div className="grid min-w-[460px] grid-cols-7 items-start">
                       {PROGRESS_STEPS.map((step, idx) => {
                         const done = idx <= currentIdx;
                         return (
-                          <div key={step} className="flex flex-1 flex-col items-center gap-1.5">
-                            <div className="flex w-full items-center">
+                          <div key={step} className="flex flex-col items-center gap-1.5">
+                            <div className="flex h-6 w-full items-center">
                               <div
                                 className={cn(
-                                  "h-1 flex-1 rounded-full",
+                                  "h-1 flex-1",
                                   idx === 0
                                     ? "bg-transparent"
                                     : idx <= currentIdx
@@ -459,7 +459,7 @@ export function PortalView() {
                               />
                               <span
                                 className={cn(
-                                  "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                                  "relative z-10 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
                                   done
                                     ? "bg-brand-teal text-white"
                                     : "bg-slate-200 text-slate-500",
@@ -469,7 +469,7 @@ export function PortalView() {
                               </span>
                               <div
                                 className={cn(
-                                  "h-1 flex-1 rounded-full",
+                                  "h-1 flex-1",
                                   idx === PROGRESS_STEPS.length - 1
                                     ? "bg-transparent"
                                     : idx < currentIdx
