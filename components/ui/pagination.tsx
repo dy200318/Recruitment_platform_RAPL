@@ -47,10 +47,10 @@ export function Pagination({
             onClick={() => onPageChange(tok)}
             aria-current={tok === page ? "page" : undefined}
             className={cn(
-              "h-8 min-w-[32px] rounded-md border px-2 text-xs font-semibold transition-colors",
+              "font-tabular h-8 min-w-[32px] rounded-lg border px-2 text-xs font-semibold transition-all duration-150 active:scale-[0.97]",
               tok === page
-                ? "border-brand-navy bg-brand-navy text-white shadow-sm"
-                : "border-border bg-white text-slate-700 hover:bg-blue-50 hover:text-brand-navy",
+                ? "border-brand-navy bg-brand-navy text-white shadow-[0_1px_2px_rgba(43,63,150,0.28)]"
+                : "border-border bg-white text-slate-700 hover:border-slate-300 hover:bg-blue-50/70 hover:text-brand-navy",
             )}
           >
             {tok}

@@ -11,8 +11,8 @@ export function StageSummaryBar({ counts, total }: StageSummaryBarProps) {
   const nonZeroStages = ALL_STAGES.filter((s) => counts[s] > 0);
 
   return (
-    <div className="space-y-2">
-      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+    <div className="space-y-2.5">
+      <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-slate-100/90 p-[1px]">
         {total === 0
           ? null
           : nonZeroStages.map((stage) => {
@@ -23,7 +23,7 @@ export function StageSummaryBar({ counts, total }: StageSummaryBarProps) {
                   style={{ width: `${pct}%` }}
                   title={`${STAGE_META[stage].label}: ${counts[stage]}`}
                   className={cn(
-                    "h-full transition-all first:rounded-l-full last:rounded-r-full",
+                    "h-full rounded-full transition-all duration-300",
                     STAGE_META[stage].barClass,
                   )}
                 />
@@ -36,7 +36,7 @@ export function StageSummaryBar({ counts, total }: StageSummaryBarProps) {
           <span
             key={stage}
             className={cn(
-              "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] font-medium",
+              "font-tabular inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold",
               STAGE_META[stage].badgeClass,
             )}
           >

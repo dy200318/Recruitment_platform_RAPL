@@ -62,7 +62,7 @@ export function StageColumn({
             {meta.label}
           </h3>
         </div>
-        <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-white px-1.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200">
+        <span className="font-tabular inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-white px-1.5 text-[11px] font-bold text-slate-700 shadow-[0_1px_1px_rgba(15,23,42,0.06)] ring-1 ring-slate-200/90">
           {cards.length}
         </span>
       </div>

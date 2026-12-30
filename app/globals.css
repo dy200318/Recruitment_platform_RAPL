@@ -4,35 +4,95 @@
 
 @layer base {
   :root {
-    --background: 225 45% 97%;
-    --foreground: 224 42% 14%;
+    color-scheme: light;
+    --background: 224 38% 97.5%;
+    --foreground: 224 44% 12%;
     --card: 0 0% 100%;
-    --card-foreground: 224 42% 14%;
+    --card-foreground: 224 44% 12%;
     --popover: 0 0% 100%;
-    --popover-foreground: 224 42% 14%;
+    --popover-foreground: 224 44% 12%;
     --primary: 229 56% 38%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 225 38% 94%;
-    --secondary-foreground: 224 42% 18%;
-    --muted: 225 35% 94%;
-    --muted-foreground: 222 16% 44%;
+    --secondary: 224 32% 94.5%;
+    --secondary-foreground: 224 38% 18%;
+    --muted: 224 30% 94.5%;
+    --muted-foreground: 222 15% 43%;
     --accent: 142 72% 29%;
     --accent-foreground: 0 0% 100%;
     --destructive: 347 77% 46%;
     --destructive-foreground: 0 0% 100%;
-    --border: 224 28% 88%;
-    --input: 224 28% 86%;
+    --border: 223 24% 89%;
+    --input: 223 24% 86%;
     --ring: 229 56% 45%;
     --radius: 0.75rem;
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 14px -6px rgba(15, 23, 42, 0.05);
+    --shadow-card-hover: 0 2px 4px rgba(15, 23, 42, 0.05), 0 12px 28px -10px rgba(43, 63, 150, 0.14);
   }
 
   * {
     @apply border-border;
   }
 
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-foreground antialiased selection:bg-blue-100 selection:text-brand-navy;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-image: radial-gradient(
+      ellipse 80% 42% at 50% -12%,
+      rgba(53, 76, 176, 0.065),
+      transparent 70%
+    );
+    background-attachment: fixed;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+@layer utilities {
+  .surface-card {
+    box-shadow: var(--shadow-card);
+  }
+  .surface-card-hover {
+    box-shadow: var(--shadow-card-hover);
+  }
+  .font-tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-fade-up {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -44,9 +104,9 @@
   background: transparent;
 }
 .pipeline-scroll::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: rgba(148, 163, 184, 0.6);
   border-radius: 9999px;
 }
 .pipeline-scroll::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: rgba(100, 116, 139, 0.85);
 }

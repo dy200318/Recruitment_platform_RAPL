@@ -18,7 +18,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       />
       <div className="flex min-h-screen flex-col">
         <TopBar onOpenMenu={() => setDrawerOpen(true)} />
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main className="flex-1 px-4 pb-20 pt-6 sm:px-6 lg:px-8">{children}</main>
       </div>
       <HelpFab />
       <Toaster />

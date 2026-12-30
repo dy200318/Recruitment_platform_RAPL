@@ -13,7 +13,7 @@ export function HelpFab() {
         <div
           role="dialog"
           aria-label="Workspace help"
-          className="w-72 rounded-xl border border-border bg-white p-4 shadow-2xl"
+          className="animate-fade-up w-72 rounded-2xl border border-border/90 bg-white/95 p-4 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)] backdrop-blur"
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
             <p className="text-sm font-bold text-brand-navy">Quick help</p>
@@ -66,11 +66,13 @@ export function HelpFab() {
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="inline-flex h-10 items-center gap-1.5 rounded-full bg-brand-navy px-4 text-xs font-bold text-white shadow-lg transition-colors hover:bg-brand-royal"
+        title="Quick help"
+        aria-label="Quick help"
+        className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-full bg-brand-navy/95 text-xs font-bold text-white shadow-[0_8px_20px_-6px_rgba(43,63,150,0.5),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur transition-all duration-150 hover:-translate-y-[1px] hover:bg-brand-royal active:scale-[0.97] sm:w-auto sm:px-3.5"
         aria-expanded={open}
       >
-        <HelpCircle className="h-4 w-4" />
-        Help
+        <HelpCircle className="h-4 w-4 shrink-0" />
+        <span className="hidden sm:inline">Help</span>
       </button>
     </div>
   );

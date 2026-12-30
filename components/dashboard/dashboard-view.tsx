@@ -358,7 +358,7 @@ export function DashboardView() {
                 return (
                   <div key={card.id} className="space-y-4">
                     {/* WorkIndia-style 3-bucket diagnostic job card */}
-                    <article className="overflow-hidden rounded-xl border border-border bg-white shadow-sm transition-shadow hover:shadow-md">
+                    <article className="surface-card animate-fade-up overflow-hidden rounded-2xl border border-border/90 bg-white transition-all duration-200 hover:-translate-y-[1px] hover:border-slate-300/90 hover:surface-card-hover">
                       {/* Inline health diagnostic strip */}
                       {health.diagnostic ? (
                         <div
@@ -430,8 +430,9 @@ export function DashboardView() {
                               </span>{" "}
                               • Owner: {card.recruiterName}
                             </p>
-                            <p className="mt-0.5 text-[11px] text-muted-foreground">
-                              {card.category} | {card.openings} openings |{" "}
+                            <p className="font-tabular mt-0.5 text-[11px] text-muted-foreground">
+                              {card.category} · {card.openings} opening
+                              {card.openings === 1 ? "" : "s"} ·{" "}
                               {card.compensation || "Compensation TBD"}
                             </p>
                           </div>
@@ -449,14 +450,14 @@ export function DashboardView() {
                         <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                           <Link
                             href={`/jobs/${card.id}`}
-                            className="group flex items-center justify-between gap-2 rounded-lg border border-blue-200 bg-white px-3.5 py-2.5 transition-colors hover:border-brand-navy hover:bg-blue-50/60"
+                            className="group flex items-center justify-between gap-2 rounded-xl border border-blue-200/80 bg-gradient-to-b from-white to-blue-50/35 px-3.5 py-2.5 transition-all duration-150 hover:-translate-y-[1px] hover:border-brand-navy/60 hover:bg-blue-50/70 hover:shadow-sm"
                           >
                             <div className="flex items-center gap-2.5">
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-brand-navy">
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-100/90 text-brand-navy ring-1 ring-inset ring-blue-200/70">
                                 <MessageSquare className="h-4 w-4" />
                               </span>
                               <div className="leading-tight">
-                                <p className="text-sm font-bold text-brand-navy">
+                                <p className="font-tabular text-sm font-bold tracking-[-0.01em] text-brand-navy">
                                   {health.responsesCount} Response
                                   {health.responsesCount === 1 ? "" : "s"}
                                 </p>
@@ -465,19 +466,19 @@ export function DashboardView() {
                                 </p>
                               </div>
                             </div>
-                            <ArrowRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-navy" />
+                            <ArrowRight className="h-4 w-4 text-slate-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand-navy" />
                           </Link>
 
                           <Link
                             href={`/jobs/${card.id}?view=hot`}
-                            className="group flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/60 px-3.5 py-2.5 transition-colors hover:border-amber-400 hover:bg-amber-50"
+                            className="group flex items-center justify-between gap-2 rounded-xl border border-amber-200/90 bg-gradient-to-b from-amber-50/50 to-amber-50/90 px-3.5 py-2.5 transition-all duration-150 hover:-translate-y-[1px] hover:border-amber-400/90 hover:shadow-sm"
                           >
                             <div className="flex items-center gap-2.5">
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-600 ring-1 ring-inset ring-amber-200/80">
                                 <Flame className="h-4 w-4" />
                               </span>
                               <div className="leading-tight">
-                                <p className="text-sm font-bold text-amber-700">
+                                <p className="font-tabular text-sm font-bold tracking-[-0.01em] text-amber-800">
                                   {health.hotLeadsCount} Hot Lead
                                   {health.hotLeadsCount === 1 ? "" : "s"}
                                 </p>
@@ -486,7 +487,7 @@ export function DashboardView() {
                                 </p>
                               </div>
                             </div>
-                            <ArrowRight className="h-4 w-4 text-amber-500 transition-transform group-hover:translate-x-0.5" />
+                            <ArrowRight className="h-4 w-4 text-amber-500 transition-transform duration-150 group-hover:translate-x-0.5" />
                           </Link>
 
                           <Link
@@ -495,21 +496,21 @@ export function DashboardView() {
                                 ? `/candidates?q=${encodeURIComponent(health.searchKeyword)}`
                                 : "/candidates"
                             }
-                            className="group flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 transition-colors hover:border-brand-navy hover:bg-blue-50/50"
+                            className="group flex items-center justify-between gap-2 rounded-xl border border-slate-200/90 bg-gradient-to-b from-white to-slate-50/90 px-3.5 py-2.5 transition-all duration-150 hover:-translate-y-[1px] hover:border-brand-navy/50 hover:bg-blue-50/40 hover:shadow-sm"
                           >
                             <div className="flex items-center gap-2.5">
-                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-100 text-brand-navy">
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-brand-navy ring-1 ring-inset ring-slate-200/80">
                                 <Lock className="h-3.5 w-3.5" />
                               </span>
                               <div className="leading-tight">
-                                <p className="flex items-center gap-1.5 text-sm font-bold text-brand-navy">
+                                <p className="font-tabular flex items-center gap-1.5 text-sm font-bold tracking-[-0.01em] text-brand-navy">
                                   <span>
                                     {health.matchedDbCount} Candidate
                                     {health.matchedDbCount === 1 ? "" : "s"}
                                   </span>
                                   {health.matchedDbCount > 0 ? (
                                     <span
-                                      className="h-2 w-2 rounded-full bg-rose-500"
+                                      className="h-2 w-2 rounded-full bg-rose-500 ring-2 ring-rose-100"
                                       aria-label="New matches available"
                                     />
                                   ) : null}
@@ -519,7 +520,7 @@ export function DashboardView() {
                                 </p>
                               </div>
                             </div>
-                            <ArrowRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-brand-navy" />
+                            <ArrowRight className="h-4 w-4 text-slate-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-brand-navy" />
                           </Link>
                         </div>
 
@@ -537,9 +538,10 @@ export function DashboardView() {
                             </span>
                             <Link
                               href={`/jobs/${card.id}`}
-                              className="inline-flex h-7 items-center rounded-md bg-brand-navy px-3 text-xs font-semibold text-white hover:bg-brand-royal"
+                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-brand-navy px-3.5 text-xs font-semibold text-white shadow-[0_1px_2px_rgba(43,63,150,0.28),inset_0_1px_0_rgba(255,255,255,0.16)] transition-all hover:bg-brand-royal active:scale-[0.98]"
                             >
                               Manage pipeline
+                              <ArrowRight className="h-3 w-3" />
                             </Link>
                           </div>
                         </div>
@@ -550,19 +552,22 @@ export function DashboardView() {
                     {idx === 0 && unconfirmedResumesCount > 0 ? (
                       <Link
                         href="/candidates"
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-white px-4 py-3 text-xs shadow-sm transition-colors hover:bg-blue-50/50"
+                        className="group surface-card flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-blue-200/90 bg-gradient-to-r from-white via-blue-50/40 to-white px-4 py-3 text-xs transition-all duration-150 hover:-translate-y-[1px] hover:border-brand-navy/40 hover:surface-card-hover"
                       >
-                        <span className="inline-flex items-center gap-2 font-semibold text-brand-navy">
-                          <Sparkles className="h-4 w-4 text-amber-500" />
+                        <span className="font-tabular inline-flex items-center gap-2 font-semibold text-brand-navy">
+                          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-amber-100 text-amber-600 ring-1 ring-inset ring-amber-200/70">
+                            <Sparkles className="h-3.5 w-3.5" />
+                          </span>
                           {unconfirmedResumesCount} parsed resume
                           {unconfirmedResumesCount === 1 ? "" : "s"} awaiting
                           human confirmation
-                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-800">
                             Action
                           </span>
                         </span>
-                        <span className="font-bold text-brand-navy">
-                          Review now ▶
+                        <span className="inline-flex items-center gap-1 font-bold text-brand-navy">
+                          Review now
+                          <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                         </span>
                       </Link>
                     ) : null}

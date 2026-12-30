@@ -86,7 +86,7 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
   };
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-20 border-b border-border/80 bg-white/90 shadow-[0_1px_3px_rgba(15,23,42,0.03)] backdrop-blur-md">
       {/* Persistent status banner */}
       {isLiveSupabase ? (
         liveStatus === "connected" ? (

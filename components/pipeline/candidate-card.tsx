@@ -62,13 +62,13 @@ export function CandidateCard({
       ref={isOverlay ? undefined : setNodeRef}
       style={isOverlay ? undefined : style}
       className={cn(
-        "group relative rounded-lg border bg-white p-3 shadow-[0_1px_2px_rgba(15,43,70,0.05)] transition-all",
+        "group relative rounded-xl border bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-150",
         selected
           ? "border-brand-teal ring-2 ring-brand-teal/25"
-          : "border-border hover:border-slate-300 hover:shadow-sm",
+          : "border-border/90 hover:-translate-y-[1px] hover:border-slate-300 hover:shadow-[0_6px_16px_-6px_rgba(43,63,150,0.14)]",
         selectionMode && !eligibleForShortlist && "opacity-55",
         isDragging && "opacity-40",
-        isOverlay && "rotate-1 cursor-grabbing border-brand-navy shadow-xl",
+        isOverlay && "rotate-1 cursor-grabbing border-brand-navy shadow-2xl",
       )}
     >
       <div className="flex items-start justify-between gap-2">
@@ -120,7 +120,7 @@ export function CandidateCard({
         {!selectionMode && !isOverlay ? (
           <button
             type="button"
-            className="cursor-grab rounded p-1 text-slate-300 transition-colors hover:bg-slate-100 hover:text-slate-600 active:cursor-grabbing"
+            className="cursor-grab rounded-md p-1 text-slate-400 opacity-75 transition-all hover:bg-slate-100 hover:text-slate-700 group-hover:opacity-100 active:cursor-grabbing"
             aria-label={`Drag ${candidate.fullName}`}
             {...listeners}
             {...attributes}
@@ -131,15 +131,15 @@ export function CandidateCard({
       </div>
 
       {/* Meta strip */}
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
-        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">
+      <div className="font-tabular mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+        <span className="rounded-md bg-slate-100/90 px-1.5 py-0.5 font-semibold text-slate-700">
           {formatExperience(candidate.expMonths)}
         </span>
-        <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5">
+        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100/90 px-1.5 py-0.5">
           <Clock className="h-3 w-3 text-slate-400" />
           {daysInStage}d in stage
         </span>
-        <span className="truncate text-slate-400">• {candidate.city}</span>
+        <span className="truncate text-slate-400">· {candidate.city}</span>
       </div>
 
       {/* Skills + shortlist decision pill */}

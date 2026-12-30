@@ -252,7 +252,10 @@ export function JobDiscoveryView() {
             const busy = applyingJobId === job.id;
 
             return (
-              <Card key={job.id} className="flex flex-col">
+              <Card
+                key={job.id}
+                className="animate-fade-up flex flex-col transition-all duration-200 hover:-translate-y-[1px] hover:border-slate-300/90 hover:surface-card-hover"
+              >
                 <CardHeader className="pb-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">

@@ -4,9 +4,9 @@ import { DemoStoreProvider } from "@/lib/store/demo-store";
 import { AppShell } from "@/components/shell/app-shell";
 
 export const metadata: Metadata = {
-  title: "Right Advisors — Recruitment Platform (Prototype)",
+  title: "Right Advisors — Recruitment Platform",
   description:
-    "Stage A clickable demo of the Right Advisors Recruitment Platform.",
+    "Modern recruitment workspace for mandates, candidate pipelines, client shortlists, and privacy-safe hiring workflows.",
 };
 
 export default function RootLayout({
