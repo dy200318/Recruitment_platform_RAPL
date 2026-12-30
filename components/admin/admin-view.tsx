@@ -275,6 +275,19 @@ export function AdminView() {
   const candidateNameById = (id: string) =>
     db.candidates.find((c) => c.id === id)?.fullName ?? id.slice(0, 8);
 
+  const openJobsCount = db.jobs.filter((j) => j.status === "open").length;
+
+  if (isLiveSupabase && liveStatus === "loading") {
+    return (
+      <Card className="mx-auto max-w-2xl">
+        <CardContent className="flex items-center justify-center gap-2 p-10 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin text-brand-navy" />
+          Loading governance workspace...
+        </CardContent>
+      </Card>
+    );
+  }
+
   if (isLiveSupabase && liveStatus === "unauthenticated") {
     return (
       <Card className="mx-auto max-w-2xl">
@@ -331,7 +344,10 @@ export function AdminView() {
           <CardContent className="p-4">
             <p className="text-xs text-muted-foreground">Open Mandates</p>
             <p className="mt-1 text-2xl font-bold text-slate-900">
-              {db.jobs.length}
+              {openJobsCount}
+            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              {db.jobs.length} total
             </p>
           </CardContent>
         </Card>
@@ -486,7 +502,7 @@ export function AdminView() {
         <CardHeader className="border-b border-border pb-4">
           <CardTitle>Team members &amp; roles ({db.recruiters.length})</CardTitle>
           <CardDescription>
-            Tenant-scoped recruiter membership and assigned open mandate counts.
+            Tenant-scoped recruiter membership and assigned mandate counts.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-3 p-5 sm:grid-cols-2">

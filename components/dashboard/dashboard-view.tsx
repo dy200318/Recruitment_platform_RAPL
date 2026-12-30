@@ -37,6 +37,7 @@ import {
 import {
   computeJobHealthMetrics,
   paginateItems,
+  pickPrimarySearchKeyword,
 } from "@/lib/rules/job-insights";
 import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
 import { cn, formatShortDate } from "@/lib/utils";
@@ -136,7 +137,7 @@ export function DashboardView() {
     if (useServerRpc && rpcPage) {
       return rpcPage.items.map((item) => {
         const matchedRow = dashboard.jobRows.find((r) => r.job.id === item.id);
-        const searchKeyword = item.title.split(/\s+/)[0] ?? "";
+        const searchKeyword = pickPrimarySearchKeyword(item.title);
         const diagnostic =
           item.status === "closed"
             ? {
@@ -290,7 +291,7 @@ export function DashboardView() {
             <CardHeader className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-                  <span>Active mandates ({displayTotalJobs})</span>
+                  <span>Mandates ({displayTotalJobs})</span>
                   {useServerRpc ? (
                     <Badge variant="success" className="text-[10px]">
                       SQL paginated

@@ -51,12 +51,23 @@ export function CandidateDirectoryView() {
   const [maxNoticeDays, setMaxNoticeDays] = useState("");
   const [page, setPage] = useState(1);
   const [serverPage, setServerPage] = useState<{
+    key: string;
     rows: LiveCandidateSummaryRow[];
     totalCount: number;
   } | null>(null);
 
   const useServerPaging =
     isLiveSupabase && liveStatus === "connected" && stageFilter === "all";
+  const serverQueryKey = useMemo(
+    () =>
+      JSON.stringify({
+        q: query.trim(),
+        city: cityFilter.trim(),
+        maxNotice: maxNoticeDays.trim(),
+        page,
+      }),
+    [query, cityFilter, maxNoticeDays, page],
+  );
 
   useEffect(() => {
     if (!useServerPaging) {
@@ -81,7 +92,7 @@ export function CandidateDirectoryView() {
         offset: (page - 1) * 10,
       })
         .then((res) => {
-          if (!cancelled) setServerPage(res);
+          if (!cancelled) setServerPage({ ...res, key: serverQueryKey });
         })
         .catch(() => {
           if (!cancelled) setServerPage(null);
@@ -92,7 +103,7 @@ export function CandidateDirectoryView() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [useServerPaging, query, cityFilter, maxNoticeDays, page, db.candidates.length]);
+  }, [useServerPaging, serverQueryKey, query, cityFilter, maxNoticeDays, page, db.candidates.length]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -185,7 +196,9 @@ export function CandidateDirectoryView() {
   );
 
   const activeServerRows = useMemo(() => {
-    if (!useServerPaging || !serverPage) return null;
+    if (!useServerPaging || !serverPage || serverPage.key !== serverQueryKey) {
+      return null;
+    }
     if (serverPage.totalCount === 0 && rows.length > 0) return null;
     return serverPage.rows.map((cand) => {
       const application = db.applications.find((a) => a.candidateId === cand.id);
@@ -194,7 +207,7 @@ export function CandidateDirectoryView() {
         : undefined;
       return { candidate: cand, application, job };
     });
-  }, [useServerPaging, serverPage, rows.length, db.applications, db.jobs]);
+  }, [useServerPaging, serverPage, serverQueryKey, rows.length, db.applications, db.jobs]);
 
   const pageItems = activeServerRows ?? localPaginated.pageItems;
   const usingServerTotals = Boolean(activeServerRows && serverPage);
@@ -459,8 +472,14 @@ export function CandidateDirectoryView() {
                         </Badge>
                       ))}
                       {job ? (
-                        <span className="ml-1 text-[11px] text-muted-foreground">
-                          • {job.title}
+                        <span
+                          className={cn(
+                            "text-[11px] text-muted-foreground",
+                            candidate.skills.length > 0 && "ml-1",
+                          )}
+                        >
+                          {candidate.skills.length > 0 ? "• " : ""}
+                          {job.title}
                         </span>
                       ) : null}
                     </div>

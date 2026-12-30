@@ -26,7 +26,13 @@ import {
 import { useDemoStore } from "@/lib/store/demo-store";
 
 export function LoginView() {
-  const { setRole, pushToast } = useDemoStore();
+  const {
+    liveStatus,
+    liveUserEmail,
+    signOutLive,
+    setRole,
+    pushToast,
+  } = useDemoStore();
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -85,6 +91,52 @@ export function LoginView() {
     }
     window.location.href = buildGoogleOAuthUrl(supabaseUrl, callbackUrl);
   };
+
+  if (isLiveSupabase && liveStatus === "loading") {
+    return (
+      <div className="mx-auto flex max-w-md items-center justify-center gap-2 rounded-xl border border-border bg-white p-10 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin text-brand-navy" />
+        Checking your session...
+      </div>
+    );
+  }
+
+  if (isLiveSupabase && liveStatus === "connected") {
+    return (
+      <div className="mx-auto max-w-md space-y-5 py-6">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between gap-2 text-lg">
+              <span>Already signed in</span>
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                Supabase Live
+              </span>
+            </CardTitle>
+            <CardDescription>
+              Active session{liveUserEmail ? ` for ${liveUserEmail}` : ""}.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2.5">
+            <Link
+              href="/dashboard"
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-brand-navy px-4 text-sm font-medium text-white hover:bg-brand-royal"
+            >
+              Go to dashboard
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={signOutLive}
+              className="w-full"
+            >
+              Sign out
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-md space-y-5 py-6">

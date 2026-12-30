@@ -18,6 +18,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  Loader2,
   MapPin,
   Share2,
   UserPlus,
@@ -84,30 +85,31 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
   }, [pipeline]);
 
   if (!pipeline) {
+    if (isLiveSupabase && liveStatus === "loading") {
+      return (
+        <div className="mx-auto flex max-w-2xl items-center justify-center gap-2 rounded-xl border border-border bg-white p-10 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin text-brand-navy" />
+          Loading live pipeline board...
+        </div>
+      );
+    }
+    const needsAuth = isLiveSupabase && liveStatus === "unauthenticated";
     return (
       <div className="mx-auto max-w-2xl rounded-xl border border-border bg-white p-10 text-center">
         <h1 className="text-xl font-bold text-slate-900">
-          {isLiveSupabase && liveStatus === "unauthenticated"
-            ? "Recruiter sign-in required"
-            : "Job not found"}
+          {needsAuth ? "Recruiter sign-in required" : "Job not found"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          {isLiveSupabase && liveStatus === "unauthenticated"
+          {needsAuth
             ? "Sign in to load this live pipeline board from Supabase."
             : "This mandate could not be loaded."}
         </p>
         <Link
-          href={
-            isLiveSupabase && liveStatus === "unauthenticated"
-              ? "/login"
-              : "/dashboard"
-          }
+          href={needsAuth ? "/login" : "/dashboard"}
           className="mt-5 inline-flex h-9 items-center gap-2 rounded-md bg-brand-navy px-4 text-sm font-medium text-white hover:bg-brand-royal"
         >
-          <ArrowLeft className="h-4 w-4" />
-          {isLiveSupabase && liveStatus === "unauthenticated"
-            ? "Sign in to continue"
-            : "Back to dashboard"}
+          {needsAuth ? null : <ArrowLeft className="h-4 w-4" />}
+          {needsAuth ? "Sign in to continue →" : "Back to dashboard"}
         </Link>
       </div>
     );
@@ -138,7 +140,9 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
     setBlockedMessage(null);
     pushToast({
       title: `Moved ${card.candidate.fullName} to ${STAGE_META[toStage].label}`,
-      description: `Updated in memory (from ${STAGE_META[card.application.stage].label}).`,
+      description: isLiveSupabase
+        ? `Saved to Supabase (from ${STAGE_META[card.application.stage].label}).`
+        : `Updated in memory (from ${STAGE_META[card.application.stage].label}).`,
       variant: "success",
     });
   };

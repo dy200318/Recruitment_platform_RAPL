@@ -134,8 +134,8 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
       )}
 
       {/* Lean single-row WorkIndia-style top nav (frees 256px across desktop) */}
-      <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3 lg:gap-5">
+      <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3 lg:gap-5">
           <button
             type="button"
             onClick={onOpenMenu}
@@ -157,13 +157,13 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
             </span>
           </Link>
 
-          <nav className="hidden items-center gap-1 md:flex">
+          <nav className="hidden items-center gap-1 lg:flex">
             {navLinks.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "rounded-md px-2.5 py-1.5 text-xs font-bold uppercase tracking-wide transition-colors",
+                  "whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-bold uppercase tracking-wide transition-colors",
                   item.active
                     ? "bg-blue-50 text-brand-navy"
                     : "text-slate-600 hover:bg-slate-100 hover:text-brand-navy",
@@ -175,7 +175,7 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
           </nav>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {role === "recruiter" ? (
             <PredictiveCandidateSearch
               value={quickQuery}

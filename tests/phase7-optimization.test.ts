@@ -4,6 +4,7 @@ import {
   computeJobHealthMetrics,
   getPaginationRange,
   paginateItems,
+  pickPrimarySearchKeyword,
 } from "@/lib/rules/job-insights";
 
 describe("Phase 7 job health diagnostics & 3-bucket metrics", () => {
@@ -72,5 +73,20 @@ describe("Pagination helpers", () => {
     expect(getPaginationRange(1, 12)).toEqual([1, 2, "...", 12]);
     expect(getPaginationRange(6, 12)).toEqual([1, "...", 5, 6, 7, "...", 12]);
     expect(getPaginationRange(12, 12)).toEqual([1, "...", 11, 12]);
+  });
+
+  it("picks meaningful primary search keywords instead of leading modifiers", () => {
+    expect(pickPrimarySearchKeyword("Registered Nurse (GNM) — Germany")).toBe(
+      "nurse",
+    );
+    expect(pickPrimarySearchKeyword("Heavy Truck Driver — Europe")).toBe("truck");
+    expect(
+      pickPrimarySearchKeyword("Senior Software Developer - Nuremburge"),
+    ).toBe("software");
+    expect(pickPrimarySearchKeyword("Senior Java Developer")).toBe("java");
+    expect(pickPrimarySearchKeyword("Data Analyst")).toBe("data");
+    expect(pickPrimarySearchKeyword("Ausbildung — Hospitality")).toBe(
+      "hospitality",
+    );
   });
 });

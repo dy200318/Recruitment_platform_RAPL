@@ -51,8 +51,8 @@ export function RoleSwitcher() {
   };
 
   return (
-    <div className="flex items-center gap-1.5 rounded-lg border border-border bg-slate-100/90 p-0.5">
-      <span className="hidden pl-2 pr-1 text-[11px] font-medium uppercase tracking-wide text-slate-500 lg:inline">
+    <div className="flex shrink-0 items-center gap-1 rounded-lg border border-border bg-slate-100/90 p-0.5 sm:gap-1.5">
+      <span className="hidden pl-2 pr-1 text-[11px] font-medium uppercase tracking-wide text-slate-500 xl:inline">
         Viewing as
       </span>
       {ROLE_OPTIONS.map((opt) => {
@@ -63,6 +63,7 @@ export function RoleSwitcher() {
             key={opt.id}
             type="button"
             onClick={() => handleSwitch(opt)}
+            title={opt.label}
             className={cn(
               "inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-all sm:gap-1.5 sm:px-2.5 sm:text-xs",
               active
@@ -72,7 +73,7 @@ export function RoleSwitcher() {
             aria-pressed={active}
           >
             <Icon className="h-3.5 w-3.5" />
-            <span>{opt.label}</span>
+            <span className="sr-only sm:not-sr-only">{opt.label}</span>
           </button>
         );
       })}

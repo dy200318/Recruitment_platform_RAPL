@@ -49,27 +49,73 @@ export interface JobHealthMetrics {
   diagnostic: JobHealthDiagnostic | null;
 }
 
+const GENERIC_TITLE_STOPWORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "senior",
+  "junior",
+  "lead",
+  "staff",
+  "dual",
+  "registered",
+  "heavy",
+  "assistant",
+  "associate",
+  "certified",
+  "chief",
+  "general",
+  "executive",
+  "trainee",
+  "intern",
+  "full",
+  "time",
+  "remote",
+  "india",
+  "europe",
+  "germany",
+  "munich",
+  "hamburg",
+  "berlin",
+  "nuremburge",
+  "nuremberg",
+  "bengaluru",
+  "bangalore",
+  "pune",
+  "delhi",
+  "mumbai",
+  "kochi",
+  "hyderabad",
+  "chennai",
+  "ahmedabad",
+  "wroclaw",
+  "ausbildung",
+  "gnm",
+]);
+
 function tokenizeKeywords(text: string): string[] {
   return text
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter((tok) => tok.length >= 3)
-    .filter(
-      (tok) =>
-        ![
-          "the",
-          "and",
-          "for",
-          "with",
-          "senior",
-          "junior",
-          "lead",
-          "full",
-          "time",
-          "remote",
-          "india",
-        ].includes(tok),
-    );
+    .filter((tok) => tok.length >= 3 && !GENERIC_TITLE_STOPWORDS.has(tok));
+}
+
+export function pickPrimarySearchKeyword(
+  title: string,
+  category?: string,
+): string {
+  const fromTitle = tokenizeKeywords(title);
+  if (fromTitle.length > 0) return fromTitle[0]!;
+  if (category) {
+    const fromCategory = tokenizeKeywords(category);
+    if (fromCategory.length > 0) return fromCategory[0]!;
+  }
+  const fallback = title
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .find((tok) => tok.length >= 3);
+  return fallback ?? "";
 }
 
 export function computeJobHealthMetrics(
@@ -137,7 +183,7 @@ export function computeJobHealthMetrics(
     responsesCount,
     hotLeadsCount,
     matchedDbCount,
-    searchKeyword: keywords[0] ?? "",
+    searchKeyword: pickPrimarySearchKeyword(job.title, job.category),
     diagnostic,
   };
 }
