@@ -370,6 +370,18 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       if (result.ok) {
         setDb(result.db);
 
+        if (toStage === "joined" && app) {
+          const prevJob = db.jobs.find((j) => j.id === app.jobId);
+          const nextJob = result.db.jobs.find((j) => j.id === app.jobId);
+          if (prevJob?.status === "open" && nextJob?.status === "closed") {
+            pushToast({
+              title: "All openings filled — job auto-closed",
+              description: `${nextJob.title} has been removed from the candidate portal to prevent ghost listings.`,
+              variant: "default",
+            });
+          }
+        }
+
         if (isLiveSupabase && app) {
           const token = getAccessToken();
           if (token) {
@@ -387,6 +399,9 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
                     description: res.error,
                     variant: "error",
                   });
+                  void refreshLiveData();
+                } else if (toStage === "joined") {
+                  // Refresh so DB trigger's status='closed' reflects immediately
                   void refreshLiveData();
                 }
               })
@@ -808,6 +823,25 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       jobId: string,
       candidateId: string,
     ): Promise<{ ok: boolean; error?: string }> => {
+      const targetJob = db.jobs.find((j) => j.id === jobId);
+      if (targetJob) {
+        if (targetJob.status !== "open") {
+          return {
+            ok: false,
+            error: "This job is closed and no longer accepting applications.",
+          };
+        }
+        const joinedCount = db.applications.filter(
+          (a) => a.jobId === jobId && a.stage === "joined",
+        ).length;
+        if (joinedCount >= targetJob.openings) {
+          return {
+            ok: false,
+            error: "All openings for this job have already been filled.",
+          };
+        }
+      }
+
       const exists = db.applications.some(
         (a) => a.jobId === jobId && a.candidateId === candidateId,
       );
@@ -887,7 +921,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: friendly };
       }
     },
-    [db.applications, isLiveSupabase, liveMeta, pushToast, refreshLiveData],
+    [db.applications, db.jobs, isLiveSupabase, liveMeta, pushToast, refreshLiveData],
   );
 
   const scheduleInterview = useCallback(

@@ -22,7 +22,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { listOpenJobsRemote, type PublicOpenJob } from "@/lib/data/supabase";
-import { paginateItems } from "@/lib/rules/job-insights";
+import {
+  getJoinedCount,
+  getRemainingOpenings,
+  paginateItems,
+} from "@/lib/rules/job-insights";
 import { useDemoStore } from "@/lib/store/demo-store";
 
 export function JobDiscoveryView() {
@@ -80,25 +84,33 @@ export function JobDiscoveryView() {
 
   const allJobs: PublicOpenJob[] = useMemo(() => {
     if (isLiveSupabase && liveStatus !== "connected") {
-      return publicJobs ?? [];
+      return (publicJobs ?? []).filter(
+        (j) => (j.remainingOpenings ?? j.openings) > 0,
+      );
     }
     return db.jobs
-      .filter((j) => j.status === "open")
+      .filter((j) => {
+        if (j.status !== "open") return false;
+        return getRemainingOpenings(j, db.applications) > 0;
+      })
       .map((j) => {
         const client = db.clients.find((c) => c.id === j.clientId);
+        const joinedCount = getJoinedCount(j.id, db.applications);
         return {
           id: j.id,
           title: j.title,
           category: j.category,
           location: j.location,
           openings: j.openings,
+          joinedCount,
+          remainingOpenings: Math.max(0, j.openings - joinedCount),
           compensation: j.compensation,
           summary: j.summary,
           clientName: client?.name ?? "Hiring Partner",
           createdAt: j.createdAt,
         };
       });
-  }, [db.jobs, db.clients, isLiveSupabase, liveStatus, publicJobs]);
+  }, [db.jobs, db.clients, db.applications, isLiveSupabase, liveStatus, publicJobs]);
 
   const categories = useMemo(() => {
     const set = new Set(allJobs.map((j) => j.category).filter(Boolean));
@@ -256,7 +268,10 @@ export function JobDiscoveryView() {
                       </CardDescription>
                     </div>
                     <Badge variant="accent" className="shrink-0">
-                      {job.openings} open
+                      {job.remainingOpenings !== undefined &&
+                      job.remainingOpenings < job.openings
+                        ? `${job.remainingOpenings} of ${job.openings} left`
+                        : `${job.openings} open`}
                     </Badge>
                   </div>
                 </CardHeader>

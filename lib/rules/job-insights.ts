@@ -12,6 +12,29 @@ const HOT_LEAD_STAGES = new Set<Stage>([
   "offer",
 ]);
 
+export function getJoinedCount(
+  jobId: string,
+  applications: Application[],
+): number {
+  return applications.filter(
+    (a) => a.jobId === jobId && a.stage === "joined",
+  ).length;
+}
+
+export function getRemainingOpenings(
+  job: Pick<Job, "id" | "openings">,
+  applications: Application[],
+): number {
+  return Math.max(0, job.openings - getJoinedCount(job.id, applications));
+}
+
+export function isJobFilled(
+  job: Pick<Job, "id" | "openings">,
+  applications: Application[],
+): boolean {
+  return getJoinedCount(job.id, applications) >= job.openings;
+}
+
 export interface JobHealthDiagnostic {
   severity: "warning" | "error";
   headline: string;

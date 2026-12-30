@@ -228,10 +228,25 @@ export function applyMoveStage(
     };
   });
 
+  // Anti-ghost-job rule: auto-close open mandates once joined count reaches openings
+  const updatedJobs =
+    toStage === "joined"
+      ? db.jobs.map((job) => {
+          if (job.id !== target.jobId || job.status !== "open") return job;
+          const joinedCount = updatedApplications.filter(
+            (a) => a.jobId === job.id && a.stage === "joined",
+          ).length;
+          return joinedCount >= job.openings
+            ? { ...job, status: "closed" as const }
+            : job;
+        })
+      : db.jobs;
+
   return {
     ok: true,
     db: {
       ...db,
+      jobs: updatedJobs,
       applications: updatedApplications,
     },
   };

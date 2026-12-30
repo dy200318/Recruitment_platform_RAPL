@@ -86,16 +86,28 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
   if (!pipeline) {
     return (
       <div className="mx-auto max-w-2xl rounded-xl border border-border bg-white p-10 text-center">
-        <h1 className="text-xl font-bold text-slate-900">Job not found</h1>
+        <h1 className="text-xl font-bold text-slate-900">
+          {isLiveSupabase && liveStatus === "unauthenticated"
+            ? "Recruiter sign-in required"
+            : "Job not found"}
+        </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          This mandate could not be loaded from the sample dataset.
+          {isLiveSupabase && liveStatus === "unauthenticated"
+            ? "Sign in to load this live pipeline board from Supabase."
+            : "This mandate could not be loaded."}
         </p>
         <Link
-          href="/dashboard"
-          className="mt-5 inline-flex h-9 items-center gap-2 rounded-md bg-brand-navy px-4 text-sm font-medium text-white hover:bg-brand-navy/90"
+          href={
+            isLiveSupabase && liveStatus === "unauthenticated"
+              ? "/login"
+              : "/dashboard"
+          }
+          className="mt-5 inline-flex h-9 items-center gap-2 rounded-md bg-brand-navy px-4 text-sm font-medium text-white hover:bg-brand-royal"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to dashboard
+          {isLiveSupabase && liveStatus === "unauthenticated"
+            ? "Sign in to continue"
+            : "Back to dashboard"}
         </Link>
       </div>
     );
@@ -103,6 +115,9 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
 
   const { job, client, recruiter, columns, pendingShortlist } = pipeline;
   const totalCandidates = allCardsMap.size;
+  const joinedCount = columns.joined.length;
+  const remainingOpenings = Math.max(0, job.openings - joinedCount);
+  const isFilled = joinedCount >= job.openings;
 
   const attemptMove = (applicationId: string, toStage: Stage) => {
     const card = allCardsMap.get(applicationId);
@@ -195,10 +210,23 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
               <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
                 {job.title}
               </h1>
-              <Badge variant="success" className="capitalize">
-                {job.status}
+              <Badge
+                variant={
+                  job.status === "open"
+                    ? "success"
+                    : job.status === "on_hold"
+                      ? "warning"
+                      : "destructive"
+                }
+                className="capitalize"
+              >
+                {job.status.replace("_", " ")}
               </Badge>
-              <Badge variant="accent">{job.openings} openings</Badge>
+              <Badge variant={isFilled ? "secondary" : "accent"}>
+                {isFilled
+                  ? `Filled (${joinedCount}/${job.openings})`
+                  : `${remainingOpenings} of ${job.openings} openings left`}
+              </Badge>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -276,6 +304,15 @@ export function PipelineBoard({ jobId }: PipelineBoardProps) {
             ) : null}
           </div>
         </div>
+
+        {/* Auto-closed ghost-job guard banner */}
+        {isFilled ? (
+          <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-brand-navy">
+            <strong>All openings filled ({joinedCount}/{job.openings}):</strong>{" "}
+            this mandate is automatically closed and removed from the candidate
+            job portal so it does not linger as a ghost job.
+          </div>
+        ) : null}
 
         {/* Helpful hint strip */}
         {viewFilter === "hot" ? (

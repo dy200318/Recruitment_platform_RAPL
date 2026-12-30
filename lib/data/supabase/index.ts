@@ -149,6 +149,8 @@ export interface PublicOpenJob {
   category: string;
   location: string;
   openings: number;
+  joinedCount?: number;
+  remainingOpenings?: number;
   compensation: string;
   summary: string;
   clientName: string;

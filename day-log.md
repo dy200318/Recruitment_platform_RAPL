@@ -171,3 +171,12 @@
   - Wired `components/candidate/candidate-directory-view.tsx` to server-side paginated PostgREST queries (`limit = 10`, exact `Content-Range` total) when `stageFilter === "all"` in live mode
   - Wired `components/candidate/predictive-search.tsx` to debounced server-side candidate suggestions (200 ms, stale-response guard) in live mode
   - Added `tests/phase9-scaling.test.ts`
+
+## 29–30 Dec 2026 — Phase 10 (Anti-Ghost-Job Auto-Close Enforcement)
+**Done when:** Filled mandates (`joined_count >= openings`) automatically close in Postgres & mock store, `list_open_jobs` hides filled roles and exposes `remainingOpenings`, `/jobs` shows remaining slots, `/jobs/[id]` shows filled/remaining status & sign-in prompt when logged out, and lint/tests/types/both builds pass.
+
+- **Done:**
+  - Added `supabase/migrations/0006_auto_close_filled_jobs.sql` (`trg_auto_close_filled_job` trigger with `revoke all ... from public, anon, authenticated` + backfill + updated `list_open_jobs` filtering `joined_count < openings` and returning `remainingOpenings` / `joinedCount`) — **applied & verified on `duetwiflvuanturnegxt` (`auto_close_filled_jobs`; `job-nursing-de` with 9/8 joined backfilled to `closed`, 5 open jobs remaining)**
+  - Added `getJoinedCount`, `getRemainingOpenings`, and `isJobFilled` in `lib/rules/job-insights.ts` + auto-close inside `applyMoveStage` (`lib/data/mock/index.ts`)
+  - Wired remaining-openings guards, pills, and auto-close toast in `lib/store/demo-store.tsx`, `components/jobs/job-discovery-view.tsx`, and `components/pipeline/pipeline-board.tsx`
+  - Added `tests/phase10-anti-ghost-job.test.ts`
