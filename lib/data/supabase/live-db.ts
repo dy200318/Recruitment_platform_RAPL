@@ -1113,3 +1113,56 @@ export async function searchCandidateSuggestionsLive(
   });
   return res.rows;
 }
+
+export async function ensureCandidateProfileLive(
+  accessToken: string,
+  input: { fullName?: string; consentVersion?: string } = {},
+): Promise<{
+  id: string;
+  agencyId: string;
+  fullName: string;
+  email: string;
+}> {
+  const { baseUrl, headers } = getHeaders(accessToken);
+  const res = await fetch(`${baseUrl}/rest/v1/rpc/ensure_candidate_profile`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      p_full_name: input.fullName?.trim() || null,
+      p_consent_version: input.consentVersion?.trim() || null,
+    }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Could not initialize candidate profile (${res.status}): ${body}`);
+  }
+  return parseSupabaseResponseBody<{
+    id: string;
+    agencyId: string;
+    fullName: string;
+    email: string;
+  }>(res);
+}
+
+export async function applyToOpenJobRpcLive(
+  accessToken: string,
+  jobSlug: string,
+  resumeId?: string,
+): Promise<{ id: string; jobSlug: string; stage: Stage }> {
+  const { baseUrl, headers } = getHeaders(accessToken);
+  const res = await fetch(`${baseUrl}/rest/v1/rpc/apply_to_open_job`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      p_job_slug: jobSlug.trim(),
+      p_resume_id: resumeId ?? null,
+    }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(body || `Could not submit application (${res.status}).`);
+  }
+  return parseSupabaseResponseBody<{ id: string; jobSlug: string; stage: Stage }>(res);
+}

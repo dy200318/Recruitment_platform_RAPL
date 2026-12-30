@@ -45,7 +45,9 @@ export function PortalView() {
     isLiveSupabase,
     liveStatus,
     liveUserEmail,
+    liveIsRecruiter,
     portalSession,
+    ensureCandidateSelfProfile,
     signInPortal,
     signOutPortal,
     signOutLive,
@@ -80,6 +82,28 @@ export function PortalView() {
     expectedCtc: candidate?.expectedCtc ?? "",
     skillsText: candidate?.skills.join(", ") ?? "",
   });
+
+  const ensuredRef = useRef(false);
+  useEffect(() => {
+    if (
+      !isLiveSupabase ||
+      liveStatus !== "connected" ||
+      liveIsRecruiter ||
+      candidate ||
+      ensuredRef.current
+    ) {
+      return;
+    }
+    ensuredRef.current = true;
+    void ensureCandidateSelfProfile(portalSession.consentVersion);
+  }, [
+    isLiveSupabase,
+    liveStatus,
+    liveIsRecruiter,
+    candidate,
+    ensureCandidateSelfProfile,
+    portalSession.consentVersion,
+  ]);
 
   useEffect(() => {
     if (!candidate) return;
@@ -287,20 +311,20 @@ export function PortalView() {
 
             {isLiveSupabase ? (
               <Link
-                href={consentChecked ? "/login" : "#"}
+                href={consentChecked ? "/portal/login" : "#"}
                 aria-disabled={!consentChecked}
                 onClick={(e) => {
                   if (!consentChecked) e.preventDefault();
                 }}
                 className={cn(
-                  "inline-flex h-10 w-full items-center justify-center gap-2 rounded-md bg-brand-navy px-4 text-sm font-medium text-white shadow-sm transition-colors",
+                  "inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white shadow-sm transition-colors",
                   consentChecked
-                    ? "hover:bg-brand-navy/90"
+                    ? "hover:bg-emerald-800"
                     : "cursor-not-allowed opacity-50",
                 )}
               >
                 <LogIn className="h-4 w-4" />
-                Continue to Supabase sign-in
+                Continue to candidate sign-in
               </Link>
             ) : (
               <>
@@ -385,14 +409,22 @@ export function PortalView() {
           </p>
         </div>
 
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={isLiveSupabase ? signOutLive : signOutPortal}
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          {isLiveSupabase ? "Sign out" : "Sign out (demo)"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/jobs"
+            className="inline-flex h-8 items-center justify-center rounded-lg border border-border bg-white px-3 text-xs font-semibold text-brand-navy shadow-sm transition-colors hover:bg-blue-50"
+          >
+            Browse open jobs →
+          </Link>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={isLiveSupabase ? signOutLive : signOutPortal}
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            {isLiveSupabase ? "Sign out" : "Sign out (demo)"}
+          </Button>
+        </div>
       </div>
 
       {/* My applications */}

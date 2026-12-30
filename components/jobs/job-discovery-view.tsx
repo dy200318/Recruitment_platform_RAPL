@@ -35,6 +35,7 @@ export function JobDiscoveryView() {
     role,
     isLiveSupabase,
     liveStatus,
+    liveIsRecruiter,
     portalSession,
     applyToJob,
     pushToast,
@@ -61,8 +62,11 @@ export function JobDiscoveryView() {
     );
   }, [db.applications, activeCandidate]);
 
+  const usePublicJobFeed =
+    isLiveSupabase && (!liveIsRecruiter || liveStatus !== "connected");
+
   useEffect(() => {
-    if (!isLiveSupabase || liveStatus === "connected" || liveStatus === "loading") {
+    if (!usePublicJobFeed || liveStatus === "loading") {
       return;
     }
     let cancelled = false;
@@ -80,10 +84,10 @@ export function JobDiscoveryView() {
     return () => {
       cancelled = true;
     };
-  }, [isLiveSupabase, liveStatus]);
+  }, [usePublicJobFeed, liveStatus]);
 
   const allJobs: PublicOpenJob[] = useMemo(() => {
-    if (isLiveSupabase && liveStatus !== "connected") {
+    if (usePublicJobFeed) {
       return (publicJobs ?? []).filter(
         (j) => (j.remainingOpenings ?? j.openings) > 0,
       );
@@ -110,7 +114,7 @@ export function JobDiscoveryView() {
           createdAt: j.createdAt,
         };
       });
-  }, [db.jobs, db.clients, db.applications, isLiveSupabase, liveStatus, publicJobs]);
+  }, [db.jobs, db.clients, db.applications, usePublicJobFeed, publicJobs]);
 
   const categories = useMemo(() => {
     const set = new Set(allJobs.map((j) => j.category).filter(Boolean));
@@ -148,7 +152,15 @@ export function JobDiscoveryView() {
   );
 
   const handleApply = async (jobId: string) => {
-    if (!activeCandidate) {
+    if (isLiveSupabase && liveStatus !== "connected") {
+      pushToast({
+        title: "Candidate sign-in required",
+        description: "Sign in via /portal/login to apply to this role.",
+        variant: "warning",
+      });
+      return;
+    }
+    if (!activeCandidate && !(isLiveSupabase && !liveIsRecruiter)) {
       pushToast({
         title: "Sign in to apply",
         description: "Open the Candidate Portal or sign in to submit your application.",
@@ -158,7 +170,7 @@ export function JobDiscoveryView() {
     }
 
     setApplyingJobId(jobId);
-    const res = await applyToJob(jobId, activeCandidate.id);
+    const res = await applyToJob(jobId, activeCandidate?.id ?? "");
     setApplyingJobId(null);
     if (!res.ok) {
       pushToast({

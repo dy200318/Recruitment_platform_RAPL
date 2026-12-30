@@ -30,10 +30,12 @@ import {
 import {
   addNoteLive,
   applyToJobLive,
+  applyToOpenJobRpcLive,
   confirmResumeLive,
   createCandidateLive,
   createJobLive,
   createShortlistLive,
+  ensureCandidateProfileLive,
   fetchLiveDatabase,
   insertParsedResumeLive,
   markAllNotificationsReadLive,
@@ -120,8 +122,12 @@ interface DemoStoreValue {
   liveUserEmail: string | null;
   liveAgencyId: string | null;
   liveRecruiterName: string | null;
+  liveIsRecruiter: boolean;
   liveError: string | null;
   refreshLiveData: () => Promise<void>;
+  ensureCandidateSelfProfile: (
+    consentVersion?: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
   signOutLive: () => void;
   role: DemoRole;
   setRole: (role: DemoRole) => void;
@@ -272,6 +278,9 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       setNotifications(loaded.notifications);
       setLiveMeta(loaded.meta);
       setLiveUserEmail(loaded.userEmail);
+      if (!loaded.meta.currentRecruiterId) {
+        setRoleState("candidate");
+      }
       if (loaded.db.shortlists[0]?.token) {
         setActiveShortlistToken(loaded.db.shortlists[0].token);
       }
@@ -890,8 +899,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       const token = getAccessToken();
-      const jobUuid = liveMeta?.jobUuidBySlug[jobId];
-      if (!token || !liveMeta?.agencyId || !jobUuid) {
+      if (!token) {
         return {
           ok: false,
           error: "Sign in to submit an application in live mode.",
@@ -899,12 +907,27 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        await applyToJobLive(token, {
-          agencyId: liveMeta.agencyId,
-          jobUuid,
-          candidateId,
-          changedBy: liveMeta.currentRecruiterName || "Candidate",
-        });
+        if (!liveMeta?.currentRecruiterId) {
+          await applyToOpenJobRpcLive(
+            token,
+            jobId,
+            liveMeta?.resumeIdByCandidateId[candidateId],
+          );
+        } else {
+          const jobUuid = liveMeta.jobUuidBySlug[jobId];
+          if (!liveMeta.agencyId || !jobUuid) {
+            return {
+              ok: false,
+              error: "Job could not be resolved in live mode.",
+            };
+          }
+          await applyToJobLive(token, {
+            agencyId: liveMeta.agencyId,
+            jobUuid,
+            candidateId,
+            changedBy: liveMeta.currentRecruiterName || "Candidate",
+          });
+        }
         await refreshLiveData();
         pushToast({
           title: "Application submitted",
@@ -1260,6 +1283,37 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     });
   }, [pushToast, isLiveSupabase]);
 
+  const ensureCandidateSelfProfile = useCallback(
+    async (
+      consentVersion = "consent-v1.0 (Dec 2026)",
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!isLiveSupabase) return { ok: true };
+      const token = getAccessToken();
+      if (!token) {
+        return { ok: false, error: "Sign in required." };
+      }
+      try {
+        await ensureCandidateProfileLive(token, { consentVersion });
+        await refreshLiveData();
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Could not create candidate profile.",
+        };
+      }
+    },
+    [isLiveSupabase, refreshLiveData],
+  );
+
+  const liveIsRecruiter =
+    isLiveSupabase && liveStatus === "connected"
+      ? Boolean(liveMeta?.currentRecruiterId)
+      : role === "recruiter";
+
   const value = useMemo<DemoStoreValue>(
     () => ({
       db,
@@ -1268,8 +1322,10 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       liveUserEmail,
       liveAgencyId: liveMeta?.agencyId ?? null,
       liveRecruiterName: liveMeta?.currentRecruiterName ?? null,
+      liveIsRecruiter,
       liveError,
       refreshLiveData,
+      ensureCandidateSelfProfile,
       signOutLive,
       role,
       setRole,
@@ -1308,8 +1364,10 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       liveUserEmail,
       liveMeta?.agencyId,
       liveMeta?.currentRecruiterName,
+      liveIsRecruiter,
       liveError,
       refreshLiveData,
+      ensureCandidateSelfProfile,
       signOutLive,
       role,
       setRole,

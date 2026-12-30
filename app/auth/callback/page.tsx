@@ -6,6 +6,13 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { getAuthenticatedUser, getRecruiterByAuthToken } from "@/lib/data/supabase/auth";
+import { ensureCandidateProfileLive } from "@/lib/data/supabase/live-db";
+import {
+  DEFAULT_CONSENT_VERSION,
+  PENDING_CONSENT_KEY,
+  PENDING_FULL_NAME_KEY,
+  resolvePostLoginPath,
+} from "@/lib/rules/auth-routing";
 import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
 
 export default function AuthCallbackPage() {
@@ -49,6 +56,25 @@ export default function AuthCallbackPage() {
 
         const recruiter = await getRecruiterByAuthToken(accessToken);
         localStorage.setItem(LIVE_TOKEN_KEY, accessToken);
+
+        // Self-onboard candidates automatically (creates/claims candidates row + consent_records)
+        if (!recruiter) {
+          const pendingConsent =
+            window.sessionStorage.getItem(PENDING_CONSENT_KEY) ??
+            DEFAULT_CONSENT_VERSION;
+          const pendingName =
+            window.sessionStorage.getItem(PENDING_FULL_NAME_KEY) ?? undefined;
+          try {
+            await ensureCandidateProfileLive(accessToken, {
+              fullName: pendingName,
+              consentVersion: pendingConsent,
+            });
+          } finally {
+            window.sessionStorage.removeItem(PENDING_CONSENT_KEY);
+            window.sessionStorage.removeItem(PENDING_FULL_NAME_KEY);
+          }
+        }
+
         await refreshLiveData();
 
         if (!active) return;
@@ -56,11 +82,11 @@ export default function AuthCallbackPage() {
         setMessage(
           recruiter
             ? `Welcome back, ${recruiter.fullName}. Opening recruiter dashboard...`
-            : "Signed in! Opening candidate portal...",
+            : "Candidate profile ready! Opening your portal...",
         );
 
         window.setTimeout(() => {
-          router.replace(recruiter ? "/dashboard/" : "/portal/");
+          router.replace(resolvePostLoginPath(Boolean(recruiter)));
         }, 700);
       } catch (err) {
         if (!active) return;

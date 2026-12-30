@@ -105,10 +105,16 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
               live jobs, candidates, and shortlists.
             </span>
             <Link
-              href="/login"
-              className="rounded bg-brand-navy px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-brand-royal"
+              href="/portal/login"
+              className="rounded-md border border-emerald-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50"
             >
-              Sign in →
+              Candidate sign in
+            </Link>
+            <Link
+              href="/login"
+              className="rounded-md bg-brand-navy px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-brand-royal"
+            >
+              Recruiter sign in →
             </Link>
           </div>
         ) : liveStatus === "error" ? (

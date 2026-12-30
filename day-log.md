@@ -192,3 +192,13 @@
   - Documented `SHORTLIST_ALERT_EMAIL` in `.env.example` and added unit tests in `tests/stage-b-services.test.ts`
   - Audited production deps (`pnpm audit --prod`): 4 build-time transitive PostCSS advisories via `next` (2 high, 2 moderate; patched in `postcss >= 8.5.23`) — pending override/upgrade decision
 - **Manual dashboard items remaining:** Enable Supabase Auth **Leaked Password Protection** & **MFA** for `admin`/`lead` recruiters; optionally configure `RESEND_API_KEY` + `SMTP_FROM` + `SHORTLIST_ALERT_EMAIL` and `LLM_API_KEY` on Render.
+
+## 30 Dec 2026 — Phase 13 (Standalone Candidate Login & Self-Onboarding)
+**Done when:** Dedicated `/portal/login/` page live with consent gating, role-aware `/login/` tabs & redirects, `ensure_candidate_profile` + `apply_to_open_job` RPCs applied & restricted to `authenticated`, signed-in candidates can browse & apply on `/jobs/`, and lint/tests/types/both builds pass.
+
+- **Done:**
+  - Added `supabase/migrations/0008_candidate_self_onboarding.sql` (`ensure_candidate_profile` with confirmed-email row claiming + deduplicated `consent_records`, and `apply_to_open_job` with anti-ghost-job check + `auth.uid()` scoping; revoked from `public, anon`) — **applied on `duetwiflvuanturnegxt`**
+  - Added `lib/rules/auth-routing.ts` + `tests/phase12-candidate-login.test.ts`
+  - Built dedicated `/portal/login/` (`app/portal/login/page.tsx`, `components/auth/candidate-login-view.tsx`) and added **Candidate | Recruiter** tab switchers + role-aware `"Already signed in"` routing on `components/auth/login-view.tsx`
+  - Updated `app/auth/callback/page.tsx` to self-onboard candidates from `sessionStorage` consent context before routing (`recruiter → /dashboard/`, `candidate → /portal/`)
+  - Updated `lib/data/supabase/live-db.ts`, `lib/store/demo-store.tsx` (`liveIsRecruiter`, `ensureCandidateSelfProfile`, auto-candidate role switching, candidate `applyToOpenJobRpcLive`), `components/portal/portal-view.tsx`, `components/jobs/job-discovery-view.tsx` (public feed for signed-in candidates), and `components/shell/topbar.tsx` (dual Candidate/Recruiter sign-in links)

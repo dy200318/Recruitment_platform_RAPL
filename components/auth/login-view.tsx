@@ -8,6 +8,8 @@ import {
   Loader2,
   Mail,
   ShieldCheck,
+  UserRound,
+  Briefcase,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +30,7 @@ import { useDemoStore } from "@/lib/store/demo-store";
 export function LoginView() {
   const {
     liveStatus,
+    liveIsRecruiter,
     liveUserEmail,
     signOutLive,
     setRole,
@@ -118,10 +121,10 @@ export function LoginView() {
           </CardHeader>
           <CardContent className="flex flex-col gap-2.5">
             <Link
-              href="/dashboard"
-              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-md bg-brand-navy px-4 text-sm font-medium text-white hover:bg-brand-royal"
+              href={liveIsRecruiter ? "/dashboard" : "/portal"}
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-brand-navy px-4 text-sm font-medium text-white hover:bg-brand-royal"
             >
-              Go to dashboard
+              {liveIsRecruiter ? "Go to dashboard" : "Open candidate portal"}
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Button
@@ -142,16 +145,31 @@ export function LoginView() {
     <div className="mx-auto max-w-md space-y-5 py-6">
       <div className="text-center">
         <p className="text-xs font-semibold uppercase tracking-wider text-brand-teal">
-          Right Advisors • Authentication
+          Right Advisors • Recruiter Workspace
         </p>
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
-          Sign in to your workspace
+          Recruiter sign in
         </h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
           {isLiveSupabase
-            ? "Recruiters and candidates sign in securely via Supabase Auth."
+            ? "Recruiters and admins sign in securely via Supabase Auth."
             : "Stage A is running in mock demo mode. Real Auth activates when DATA_SOURCE=supabase."}
         </p>
+      </div>
+
+      {/* Standalone role selector */}
+      <div className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-slate-100/90 p-1 text-xs font-semibold">
+        <Link
+          href="/portal/login"
+          className="flex h-8 items-center justify-center gap-1.5 rounded-lg text-slate-600 transition-colors hover:bg-white/60 hover:text-emerald-800"
+        >
+          <UserRound className="h-3.5 w-3.5" />
+          Candidate
+        </Link>
+        <span className="flex h-8 items-center justify-center gap-1.5 rounded-lg bg-white text-brand-navy shadow-sm ring-1 ring-slate-200">
+          <Briefcase className="h-3.5 w-3.5" />
+          Recruiter
+        </span>
       </div>
 
       <Card>
