@@ -6,6 +6,7 @@ import {
   handleResumeUploadCheck,
   resolveDecisionEmailEntries,
   sanitizeFileName,
+  sanitizeInternalPath,
   validateInterviewSchedule,
 } from "@/lib/server/handlers";
 import {
@@ -270,5 +271,30 @@ describe("Stage B server handlers", () => {
     });
     expect(smtpOnly.ok).toBe(true);
     expect(smtpOnly.mode).toBe("configured");
+  });
+
+  it("blocks external/phishing boardUrl paths and skips empty email recipients", async () => {
+    expect(sanitizeInternalPath("/jobs/job-nursing-de")).toBe(
+      "/jobs/job-nursing-de",
+    );
+    expect(sanitizeInternalPath("https://evil.example/phish")).toBe("/dashboard");
+    expect(sanitizeInternalPath("//evil.example/phish")).toBe("/dashboard");
+    expect(sanitizeInternalPath("javascript:alert(1)")).toBe("/dashboard");
+    expect(sanitizeInternalPath("/dashboard\r\nBcc:evil@x.com")).toBe("/dashboard");
+
+    let called = false;
+    const guardFetch = (async () => {
+      called = true;
+      return new Response("should not run", { status: 500 });
+    }) as typeof fetch;
+
+    const skipped = await queueEmailPreviewOrSend(
+      { to: "   ", subject: "Test", text: "Hi", html: "<p>Hi</p>" },
+      { RESEND_API_KEY: "re_test", SMTP_FROM: "a@b.com" },
+      guardFetch,
+    );
+    expect(skipped.ok).toBe(true);
+    expect(skipped.mode).toBe("preview");
+    expect(called).toBe(false);
   });
 });

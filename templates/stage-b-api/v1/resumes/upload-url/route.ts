@@ -40,7 +40,16 @@ export async function POST(req: NextRequest) {
 
   const mode = String(body.mode ?? "upload_path");
   if (mode === "signed_read_url") {
-    const storagePath = String(body.storagePath ?? check.storagePath);
+    const requestedPath = String(body.storagePath ?? check.storagePath).trim();
+    const expectedPrefix = `${check.storagePath.split("/").slice(0, 2).join("/")}/`;
+    if (
+      !requestedPath.startsWith(expectedPrefix) ||
+      requestedPath.includes("..") ||
+      requestedPath.includes("\\")
+    ) {
+      return apiError("Invalid storage path.", "VALIDATION_ERROR", 400);
+    }
+    const storagePath = requestedPath;
     try {
       const signedUrl = await createSignedResumeUrlRemote(
         storagePath,

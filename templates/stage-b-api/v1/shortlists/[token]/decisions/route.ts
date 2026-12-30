@@ -29,11 +29,12 @@ export async function POST(
     const result = await handleSubmitShortlistDecisions({
       token,
       decisions,
-      recruiterEmail: String(body.recruiterEmail ?? ""),
-      recruiterName: String(body.recruiterName ?? "Recruiter"),
-      clientContactName: String(body.clientContactName ?? "Client reviewer"),
-      jobTitle: String(body.jobTitle ?? "Shortlist"),
-      boardUrl: String(body.boardUrl ?? "/dashboard"),
+      // Never accept arbitrary recipient/link targets from an unauthenticated caller.
+      recruiterEmail: process.env.SHORTLIST_ALERT_EMAIL?.trim() ?? "",
+      recruiterName: "Recruiter",
+      clientContactName: String(body.clientContactName ?? "Client reviewer").slice(0, 120),
+      jobTitle: String(body.jobTitle ?? "Shortlist").slice(0, 160),
+      boardUrl: "/dashboard",
     });
 
     if (!result.ok) {

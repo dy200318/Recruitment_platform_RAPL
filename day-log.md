@@ -180,3 +180,15 @@
   - Added `getJoinedCount`, `getRemainingOpenings`, and `isJobFilled` in `lib/rules/job-insights.ts` + auto-close inside `applyMoveStage` (`lib/data/mock/index.ts`)
   - Wired remaining-openings guards, pills, and auto-close toast in `lib/store/demo-store.tsx`, `components/jobs/job-discovery-view.tsx`, and `components/pipeline/pipeline-board.tsx`
   - Added `tests/phase10-anti-ghost-job.test.ts`
+
+## 30 Dec 2026 — Phase 11 (Security & Infra Hardening)
+**Done when:** Baseline HTTP security headers configured (`X-Powered-By` disabled), unauthenticated shortlist API email-relay/phishing-link risk closed, resume signed-URL path prefix validated, `anon` excess table grants revoked in Supabase, dependency audit reviewed, and lint/tests/types/both builds pass.
+
+- **Done:**
+  - Verified live Render Web Service mounts `/api/v1/jobs/` (`HTTP 200`, excluding closed `job-nursing-de` and exposing `remainingOpenings`); confirmed `18/18` RLS tables enabled and private `resumes` bucket (`5 MB`, PDF/DOCX only, 6 authenticated policies)
+  - Hardened `next.config.ts` (`poweredByHeader: false` + `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`, baseline `Content-Security-Policy` for Stage B server mode)
+  - Added `supabase/migrations/0007_harden_table_grants.sql` (`anon_grants = 0`, revoked `TRUNCATE/TRIGGER/REFERENCES` from `authenticated`, locked default privileges) — **applied & verified on `duetwiflvuanturnegxt`**
+  - Closed unauthenticated email-relay / phishing-link risk in `templates/stage-b-api/v1/shortlists/[token]/decisions/route.ts` & legacy `shortlists/decisions/route.ts` (`SHORTLIST_ALERT_EMAIL` env var + fixed `/dashboard` `boardUrl`), added `sanitizeInternalPath()` in `lib/server/handlers.ts` and empty-recipient guard in `lib/services/email.ts`, and validated `<agencyId>/<candidateId>/` prefix on resume `signed_read_url` routes
+  - Documented `SHORTLIST_ALERT_EMAIL` in `.env.example` and added unit tests in `tests/stage-b-services.test.ts`
+  - Audited production deps (`pnpm audit --prod`): 4 build-time transitive PostCSS advisories via `next` (2 high, 2 moderate; patched in `postcss >= 8.5.23`) — pending override/upgrade decision
+- **Manual dashboard items remaining:** Enable Supabase Auth **Leaked Password Protection** & **MFA** for `admin`/`lead` recruiters; optionally configure `RESEND_API_KEY` + `SMTP_FROM` + `SHORTLIST_ALERT_EMAIL` and `LLM_API_KEY` on Render.

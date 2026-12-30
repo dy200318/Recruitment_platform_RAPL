@@ -26,6 +26,24 @@ import {
 
 export { buildSafeResumeStoragePath, sanitizeFileName };
 
+/**
+ * Ensures redirect/board links embedded in emails cannot become phishing URLs
+ * or protocol-relative redirects when coming from untrusted callers.
+ */
+export function sanitizeInternalPath(
+  rawPath: string | undefined,
+  fallback = "/dashboard",
+): string {
+  const trimmed = (rawPath ?? "").trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
+    return fallback;
+  }
+  if (/[\r\n]/.test(trimmed)) {
+    return fallback;
+  }
+  return trimmed;
+}
+
 export async function handleMoveStage(
   input: MoveStageRemoteInput,
 ): Promise<
@@ -174,7 +192,7 @@ export async function handleSubmitShortlistDecisions(input: {
     recruiterName: input.recruiterName,
     clientContactName: input.clientContactName,
     jobTitle: input.jobTitle,
-    boardUrl: input.boardUrl,
+    boardUrl: sanitizeInternalPath(input.boardUrl, "/dashboard"),
     decisions: resolveDecisionEmailEntries(rpcResult.decisions, validDecisions),
   });
 

@@ -144,6 +144,10 @@ export async function queueEmailPreviewOrSend(
   providerId?: string;
   error?: string;
 }> {
+  if (!message.to.trim()) {
+    return { ok: true, mode: "preview", message };
+  }
+
   if (isResendConfigured(env)) {
     try {
       const response = await fetchImpl("https://api.resend.com/emails", {
