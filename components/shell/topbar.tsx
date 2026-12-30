@@ -17,9 +17,20 @@ interface TopBarProps {
 export function TopBar({ onOpenMenu }: TopBarProps) {
   const pathname = usePathname();
   const router = useRouter();
-  const { db, role, isLiveSupabase, liveStatus, liveUserEmail, pushToast } =
-    useDemoStore();
+  const {
+    db,
+    role,
+    isLiveSupabase,
+    liveStatus,
+    liveIsRecruiter,
+    liveUserEmail,
+    pushToast,
+  } = useDemoStore();
   const [quickQuery, setQuickQuery] = useState("");
+  const effectiveRole =
+    isLiveSupabase && liveStatus === "connected" && !liveIsRecruiter
+      ? "candidate"
+      : role;
 
   const navLinks = [
     {
@@ -33,6 +44,12 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
       href: "/jobs",
       active: pathname === "/jobs" || pathname === "/jobs/",
       roles: ["recruiter", "candidate"],
+    },
+    {
+      label: "Applied Jobs",
+      href: "/jobs/?tab=applied",
+      active: false,
+      roles: ["candidate"],
     },
     {
       label: "Candidates",
@@ -52,7 +69,7 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
       active: pathname.startsWith("/portal"),
       roles: ["candidate"],
     },
-  ].filter((item) => item.roles.includes(role));
+  ].filter((item) => item.roles.includes(effectiveRole));
 
   const runQuickSearch = (rawQuery: string) => {
     const q = rawQuery.trim();
@@ -152,7 +169,7 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
           </button>
 
           <Link
-            href={role === "candidate" ? "/portal" : "/dashboard"}
+            href={effectiveRole === "candidate" ? "/portal" : "/dashboard"}
             className="flex shrink-0 items-center gap-2"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-navy text-xs font-extrabold text-white shadow-sm">
@@ -182,7 +199,7 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          {role === "recruiter" ? (
+          {effectiveRole === "recruiter" ? (
             <PredictiveCandidateSearch
               value={quickQuery}
               onChange={setQuickQuery}
@@ -194,7 +211,7 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
             />
           ) : null}
 
-          {role === "recruiter" || role === "candidate" ? (
+          {effectiveRole === "recruiter" || effectiveRole === "candidate" ? (
             <NotificationsMenu />
           ) : null}
           <RoleSwitcher />

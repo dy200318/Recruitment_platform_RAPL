@@ -121,7 +121,9 @@ export function CandidateProfileView({
             Candidate not found
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            This profile is not in the current sample dataset.
+            {isLiveSupabase
+              ? "This profile could not be loaded."
+              : "This profile is not in the current sample dataset."}
           </p>
           <Link
             href="/dashboard"

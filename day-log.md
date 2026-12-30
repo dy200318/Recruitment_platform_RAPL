@@ -212,3 +212,12 @@
   - Enabled `<NotificationsMenu />` for candidates in `components/shell/topbar.tsx` with role-aware copy/links in `components/shell/notifications-menu.tsx`
   - Added **`Open Roles | Applied Jobs`** tabs (`?tab=applied`) in `components/jobs/job-discovery-view.tsx` and synced real job titles/clients in `components/portal/portal-view.tsx`
   - Follow-up audit fixes: switched all post-mutation `refreshLiveData()` calls to `{ silent: true }` (zero refresh flashes across stage moves, job/candidate creation, shortlists, interviews, resume uploads, profile edits), added persistent candidate notifications + job-named toasts on `scheduleInterview` / `cancelInterview` (`insertNotificationLive`), skipped recruiter-only `confirmResumeLive` for candidate profile saves, hid `<RoleSwitcher />` for real signed-in live candidates, gated `/jobs` `"Open pipeline"` link on `liveIsRecruiter`, and cleaned stale `"in memory"` / `"Open Mandates"` copy in `candidate-profile-view.tsx` and `sidebar.tsx`
+
+## 30 Dec 2026 — Phase 15 (Strict Candidate RBAC Route & Nav Lockdown)
+**Done when:** Signed-in live candidates cannot access or glimpse any recruiter-only route (`/`, `/dashboard`, `/candidates`, `/candidates/[id]`, `/jobs/[id]`, `/admin`), navigation surfaces (`topbar`, `sidebar`, `help-fab`) show only candidate-accessible features, and lint/tests/types/both builds pass.
+
+- **Done:**
+  - Added `components/auth/recruiter-guard.tsx` (`<RecruiterGuard>`): blocks recruiter routes while loading (`Checking workspace access...`) and immediately redirects signed-in live candidates (`!liveIsRecruiter`) to `/portal/`
+  - Wrapped all 6 recruiter routes: `app/page.tsx`, `app/dashboard/page.tsx`, `app/candidates/page.tsx`, `app/candidates/[id]/page.tsx`, `app/jobs/[id]/page.tsx`, and `app/admin/page.tsx`
+  - Locked `components/shell/topbar.tsx`, `components/shell/sidebar.tsx`, and `components/shell/help-fab.tsx` strictly to `Browse Jobs`, `Applied Jobs`, `Portal`, and candidate notifications/help (zero recruiter links, quick search, or `Admin & Privacy` link)
+  - Fixed stale `"sample dataset"` fallback in `components/candidate/candidate-profile-view.tsx`

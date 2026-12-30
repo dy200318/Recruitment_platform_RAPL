@@ -1,3 +1,4 @@
+import { RecruiterGuard } from "@/components/auth/recruiter-guard";
 import { CandidateProfileView } from "@/components/candidate/candidate-profile-view";
 import { getCandidateIds } from "@/lib/data";
 
@@ -11,5 +12,9 @@ export default async function CandidatePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  return <CandidateProfileView candidateId={id} />;
+  return (
+    <RecruiterGuard>
+      <CandidateProfileView candidateId={id} />
+    </RecruiterGuard>
+  );
 }

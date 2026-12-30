@@ -36,11 +36,16 @@ export function Sidebar({
     role,
     isLiveSupabase,
     liveStatus,
+    liveIsRecruiter,
     activeShortlistToken,
     refreshLiveData,
     signOutLive,
     resetDemoData,
   } = useDemoStore();
+  const effectiveRole =
+    isLiveSupabase && liveStatus === "connected" && !liveIsRecruiter
+      ? "candidate"
+      : role;
 
   const firstJobId = db.jobs[0]?.id;
   const firstCandidateId = db.candidates[0]?.id;
@@ -76,6 +81,14 @@ export function Sidebar({
       icon: Search,
       match: pathname === "/jobs" || pathname === "/jobs/",
       roles: ["recruiter", "candidate"],
+      show: true,
+    },
+    {
+      label: "Applied Jobs",
+      href: "/jobs/?tab=applied",
+      icon: Briefcase,
+      match: false,
+      roles: ["candidate"],
       show: true,
     },
     {
@@ -127,14 +140,14 @@ export function Sidebar({
   ];
 
   const navItems = allNavItems.filter(
-    (item) => item.show && item.roles.includes(role),
+    (item) => item.show && item.roles.includes(effectiveRole),
   );
 
   const content = (
     <div className="flex h-full flex-col bg-brand-navy text-slate-100">
       <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
         <Link
-          href="/dashboard"
+          href={effectiveRole === "candidate" ? "/portal" : "/dashboard"}
           onClick={onClose}
           className="flex items-center gap-2.5"
         >
@@ -160,7 +173,7 @@ export function Sidebar({
 
       <div className="flex-1 overflow-y-auto px-3 py-4">
         <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Demo Screens
+          {isLiveSupabase ? "Navigation" : "Demo Screens"}
         </p>
         <nav className="space-y-1">
           {navItems.map((item) => {
@@ -184,7 +197,7 @@ export function Sidebar({
           })}
         </nav>
 
-        {role === "recruiter" ? (
+        {effectiveRole === "recruiter" ? (
           <div className="mt-6">
             <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
               Mandates ({db.jobs.length})

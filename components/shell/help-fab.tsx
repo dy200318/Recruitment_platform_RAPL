@@ -3,9 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { HelpCircle, ShieldCheck, X } from "lucide-react";
+import { useDemoStore } from "@/lib/store/demo-store";
 
 export function HelpFab() {
   const [open, setOpen] = useState(false);
+  const { role, isLiveSupabase, liveStatus, liveIsRecruiter } = useDemoStore();
+  const isCandidate =
+    (isLiveSupabase && liveStatus === "connected" && !liveIsRecruiter) ||
+    role === "candidate";
 
   return (
     <div className="fixed bottom-4 right-4 z-30 flex flex-col items-end gap-2">
@@ -26,40 +31,89 @@ export function HelpFab() {
               <X className="h-4 w-4" />
             </button>
           </div>
-          <ul className="mt-3 space-y-2 text-xs leading-relaxed text-slate-600">
-            <li>
-              <strong>3-bucket job cards:</strong> Click <em>Responses</em>,{" "}
-              <em>Hot Leads</em>, or <em>Candidates</em> to jump straight into
-              filtered pipelines.
-            </li>
-            <li>
-              <strong>Stage rules:</strong> <em>Offer</em> is forward/exit-only;{" "}
-              <em>Joined</em> is terminal. Invalid drops are blocked cleanly.
-            </li>
-            <li className="flex items-start gap-1.5">
-              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-              <span>
-                Public <code>/s/[token]</code> links hide phone, email, expected
-                pay, and private notes automatically.
-              </span>
-            </li>
-          </ul>
-          <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-2.5 text-xs">
-            <Link
-              href="/admin"
-              onClick={() => setOpen(false)}
-              className="font-semibold text-brand-navy hover:underline"
-            >
-              Admin &amp; Privacy →
-            </Link>
-            <Link
-              href="/portal"
-              onClick={() => setOpen(false)}
-              className="font-semibold text-brand-sky hover:underline"
-            >
-              Candidate Portal →
-            </Link>
-          </div>
+          {isCandidate ? (
+            <>
+              <ul className="mt-3 space-y-2 text-xs leading-relaxed text-slate-600">
+                <li>
+                  <strong>Apply once per role:</strong> Open <em>Browse Jobs</em>{" "}
+                  to discover open mandates and apply instantly.
+                </li>
+                <li>
+                  <strong>Track updates:</strong> Use <em>Applied Jobs</em> and
+                  the notification bell to follow stage moves and interview
+                  slots.
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    Your resume and contact details are stored privately and
+                    protected by Row-Level Security.
+                  </span>
+                </li>
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-3 border-t border-slate-100 pt-2.5 text-xs">
+                <Link
+                  href="/jobs"
+                  onClick={() => setOpen(false)}
+                  className="font-semibold text-brand-navy hover:underline"
+                >
+                  Browse Jobs →
+                </Link>
+                <Link
+                  href="/jobs/?tab=applied"
+                  onClick={() => setOpen(false)}
+                  className="font-semibold text-emerald-700 hover:underline"
+                >
+                  Applied Jobs →
+                </Link>
+                <Link
+                  href="/portal"
+                  onClick={() => setOpen(false)}
+                  className="font-semibold text-brand-sky hover:underline"
+                >
+                  Portal →
+                </Link>
+              </div>
+            </>
+          ) : (
+            <>
+              <ul className="mt-3 space-y-2 text-xs leading-relaxed text-slate-600">
+                <li>
+                  <strong>3-bucket job cards:</strong> Click <em>Responses</em>,{" "}
+                  <em>Hot Leads</em>, or <em>Candidates</em> to jump straight
+                  into filtered pipelines.
+                </li>
+                <li>
+                  <strong>Stage rules:</strong> <em>Offer</em> is
+                  forward/exit-only; <em>Joined</em> is terminal. Invalid drops
+                  are blocked cleanly.
+                </li>
+                <li className="flex items-start gap-1.5">
+                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <span>
+                    Public <code>/s/[token]</code> links hide phone, email,
+                    expected pay, and private notes automatically.
+                  </span>
+                </li>
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-2.5 text-xs">
+                <Link
+                  href="/admin"
+                  onClick={() => setOpen(false)}
+                  className="font-semibold text-brand-navy hover:underline"
+                >
+                  Admin &amp; Privacy →
+                </Link>
+                <Link
+                  href="/portal"
+                  onClick={() => setOpen(false)}
+                  className="font-semibold text-brand-sky hover:underline"
+                >
+                  Candidate Portal →
+                </Link>
+              </div>
+            </>
+          )}
         </div>
       ) : null}
 
