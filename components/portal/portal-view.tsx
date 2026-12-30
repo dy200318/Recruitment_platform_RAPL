@@ -47,6 +47,7 @@ export function PortalView() {
     liveUserEmail,
     liveIsRecruiter,
     portalSession,
+    myApplications: storeMyApplications,
     ensureCandidateSelfProfile,
     signInPortal,
     signOutPortal,
@@ -60,9 +61,7 @@ export function PortalView() {
   const candidate =
     db.candidates.find((c) => c.id === portalSession.candidateId) ??
     db.candidates[0];
-  const myApplications = candidate
-    ? db.applications.filter((a) => a.candidateId === candidate.id)
-    : [];
+  const myApplications = storeMyApplications;
 
   const [consentChecked, setConsentChecked] = useState(false);
   const [emailInput, setEmailInput] = useState("meera.krishnan@example.demo");
@@ -429,18 +428,32 @@ export function PortalView() {
 
       {/* My applications */}
       <Card>
-        <CardHeader className="border-b border-border pb-4">
-          <CardTitle>My applications ({myApplications.length})</CardTitle>
-          <CardDescription>
-            Live status synced with the recruiter pipeline board in memory.
-          </CardDescription>
+        <CardHeader className="flex flex-col gap-2 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>My applications ({myApplications.length})</CardTitle>
+            <CardDescription>
+              {isLiveSupabase
+                ? "Live status synced with the recruiter pipeline board."
+                : "Live status synced with the recruiter pipeline board in memory."}
+            </CardDescription>
+          </div>
+          <Link
+            href="/jobs/?tab=applied"
+            className="text-xs font-semibold text-brand-navy hover:underline"
+          >
+            View Applied Jobs →
+          </Link>
         </CardHeader>
         <CardContent className="space-y-4 p-5">
-          {myApplications.map((app) => {
-            const job = db.jobs.find((j) => j.id === app.jobId);
-            const client = job
-              ? db.clients.find((c) => c.id === job.clientId)
-              : undefined;
+          {myApplications.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-slate-200 p-5 text-center text-xs text-muted-foreground">
+              You have not applied to any roles yet. Click{" "}
+              <Link href="/jobs" className="font-semibold text-brand-navy hover:underline">
+                Browse open jobs
+              </Link>{" "}
+              to get started.
+            </p>
+          ) : myApplications.map((app) => {
             const currentIdx = PROGRESS_STEPS.indexOf(app.stage);
             const isTerminalNegative =
               app.stage === "rejected" || app.stage === "withdrawn";
@@ -453,10 +466,11 @@ export function PortalView() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="text-base font-semibold text-slate-900">
-                      {job?.title ?? "Role"}
+                      {app.jobTitle}
                     </h3>
                     <p className="text-xs text-muted-foreground">
-                      {client?.name} • {job?.location} • Updated{" "}
+                      {app.clientName}
+                      {app.location ? ` • ${app.location}` : ""} • Updated{" "}
                       {formatShortDate(app.stageEnteredAt)}
                     </p>
                   </div>

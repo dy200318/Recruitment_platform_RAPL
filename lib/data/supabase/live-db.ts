@@ -30,9 +30,24 @@ export interface LiveIdMaps {
   resumeIdByCandidateId: Record<string, string>;
 }
 
+export interface MyApplicationItem {
+  id: string;
+  jobSlug: string;
+  jobTitle: string;
+  clientName: string;
+  location: string;
+  category: string;
+  compensation: string;
+  jobStatus: "open" | "on_hold" | "closed";
+  stage: Stage;
+  stageEnteredAt: string;
+  interviewAt?: string;
+}
+
 export interface LiveLoadResult {
   db: MockDatabase;
   notifications: RecruiterNotification[];
+  myApplications: MyApplicationItem[];
   meta: LiveIdMaps;
   userEmail: string;
 }
@@ -434,9 +449,14 @@ export async function fetchLiveDatabase(
     decisions: Array.isArray(n.decisions) ? n.decisions : undefined,
   }));
 
+  const myApplications = currentRec
+    ? []
+    : await fetchMyApplicationsLive(accessToken).catch(() => []);
+
   return {
     db: { recruiters, clients, jobs, candidates, applications, shortlists },
     notifications,
+    myApplications,
     meta: {
       agencyId,
       currentRecruiterId: currentRec?.id ?? null,
@@ -544,11 +564,45 @@ export async function markNotificationReadLive(
 
 export async function markAllNotificationsReadLive(
   accessToken: string,
-  agencyId: string,
+  scope: { agencyId?: string; candidateId?: string },
 ) {
+  const filter = scope.candidateId
+    ? `recipient_candidate_id=eq.${scope.candidateId}&read=eq.false`
+    : scope.agencyId
+      ? `agency_id=eq.${scope.agencyId}&recipient_candidate_id=is.null&read=eq.false`
+      : null;
+  if (!filter) return;
   return sbPatch(
-    `notifications?agency_id=eq.${agencyId}&read=eq.false`,
+    `notifications?${filter}`,
     { read: true },
+    accessToken,
+    "return=minimal",
+  );
+}
+
+export async function insertNotificationLive(
+  accessToken: string,
+  input: {
+    agencyId: string;
+    recipientRecruiterId?: string | null;
+    recipientCandidateId?: string | null;
+    kind: "client_decision" | "candidate_update";
+    title: string;
+    description: string;
+    href: string;
+  },
+) {
+  return sbPost(
+    "notifications",
+    {
+      agency_id: input.agencyId,
+      recipient_recruiter_id: input.recipientRecruiterId ?? null,
+      recipient_candidate_id: input.recipientCandidateId ?? null,
+      kind: input.kind,
+      title: input.title,
+      description: input.description,
+      href: input.href,
+    },
     accessToken,
     "return=minimal",
   );
@@ -1145,11 +1199,36 @@ export async function ensureCandidateProfileLive(
   }>(res);
 }
 
+export async function fetchMyApplicationsLive(
+  accessToken: string,
+): Promise<MyApplicationItem[]> {
+  const { baseUrl, headers } = getHeaders(accessToken);
+  const res = await fetch(`${baseUrl}/rest/v1/rpc/list_my_applications`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({}),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Could not load applied jobs (${res.status}): ${body}`);
+  }
+  const rows = await parseSupabaseResponseBody<MyApplicationItem[]>(res);
+  return Array.isArray(rows) ? rows : [];
+}
+
 export async function applyToOpenJobRpcLive(
   accessToken: string,
   jobSlug: string,
   resumeId?: string,
-): Promise<{ id: string; jobSlug: string; stage: Stage }> {
+): Promise<{
+  id: string;
+  jobSlug: string;
+  jobTitle?: string;
+  clientName?: string;
+  location?: string;
+  stage: Stage;
+}> {
   const { baseUrl, headers } = getHeaders(accessToken);
   const res = await fetch(`${baseUrl}/rest/v1/rpc/apply_to_open_job`, {
     method: "POST",
@@ -1164,5 +1243,12 @@ export async function applyToOpenJobRpcLive(
     const body = await res.text();
     throw new Error(body || `Could not submit application (${res.status}).`);
   }
-  return parseSupabaseResponseBody<{ id: string; jobSlug: string; stage: Stage }>(res);
+  return parseSupabaseResponseBody<{
+    id: string;
+    jobSlug: string;
+    jobTitle?: string;
+    clientName?: string;
+    location?: string;
+    stage: Stage;
+  }>(res);
 }

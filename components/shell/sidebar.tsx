@@ -187,7 +187,7 @@ export function Sidebar({
         {role === "recruiter" ? (
           <div className="mt-6">
             <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Open Mandates ({db.jobs.length})
+              Mandates ({db.jobs.length})
             </p>
             <div className="space-y-0.5">
               {db.jobs.map((job) => {
@@ -225,8 +225,16 @@ export function Sidebar({
             </p>
             <p className="mt-1 text-slate-400">
               Internal mandates, pipelines, and recruiter notes are hidden for
-              this role. Use <strong className="text-slate-200">Viewing as</strong>{" "}
-              in the top bar to switch back to Recruiter.
+              this role.
+              {isLiveSupabase && role === "candidate" && liveStatus === "connected"
+                ? ""
+                : (
+                  <>
+                    {" "}
+                    Use <strong className="text-slate-200">Viewing as</strong>{" "}
+                    in the top bar to switch back to Recruiter.
+                  </>
+                )}
             </p>
           </div>
         )}
@@ -239,7 +247,7 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={() => {
-                  void refreshLiveData();
+                  void refreshLiveData({ silent: true });
                   onClose();
                 }}
                 className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-200 transition-colors hover:bg-white/10 hover:text-white"

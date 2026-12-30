@@ -37,6 +37,7 @@ import {
   createShortlistLive,
   ensureCandidateProfileLive,
   fetchLiveDatabase,
+  insertNotificationLive,
   insertParsedResumeLive,
   markAllNotificationsReadLive,
   markNotificationReadLive,
@@ -44,6 +45,7 @@ import {
   updateCandidateProfileLive,
   uploadResumeFileLive,
   type LiveIdMaps,
+  type MyApplicationItem,
 } from "@/lib/data/supabase/live-db";
 import {
   buildSafeResumeStoragePath,
@@ -124,7 +126,8 @@ interface DemoStoreValue {
   liveRecruiterName: string | null;
   liveIsRecruiter: boolean;
   liveError: string | null;
-  refreshLiveData: () => Promise<void>;
+  myApplications: MyApplicationItem[];
+  refreshLiveData: (options?: { silent?: boolean }) => Promise<void>;
   ensureCandidateSelfProfile: (
     consentVersion?: string,
   ) => Promise<{ ok: boolean; error?: string }>;
@@ -158,6 +161,7 @@ interface DemoStoreValue {
   applyToJob: (
     jobId: string,
     candidateId: string,
+    jobTitleHint?: string,
   ) => Promise<{ ok: boolean; error?: string }>;
   scheduleInterview: (
     applicationId: string,
@@ -235,6 +239,9 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   const [notifications, setNotifications] = useState<RecruiterNotification[]>(
     [],
   );
+  const [liveMyApplications, setLiveMyApplications] = useState<
+    MyApplicationItem[]
+  >([]);
 
   const activeRecruiterId =
     liveMeta?.currentRecruiterId ?? db.recruiters[0]?.id ?? "rec-1";
@@ -258,45 +265,52 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       ? window.localStorage.getItem(LIVE_TOKEN_KEY)
       : null;
 
-  const refreshLiveData = useCallback(async () => {
-    if (!isLiveSupabase) return;
-    const token = getAccessToken();
-    if (!token) {
-      setLiveStatus("unauthenticated");
-      setLiveMeta(null);
-      setLiveUserEmail(null);
-      setDb(EMPTY_DB);
-      setNotifications([]);
-      return;
-    }
-
-    setLiveStatus("loading");
-    setLiveError(null);
-    try {
-      const loaded = await fetchLiveDatabase(token);
-      setDb(loaded.db);
-      setNotifications(loaded.notifications);
-      setLiveMeta(loaded.meta);
-      setLiveUserEmail(loaded.userEmail);
-      if (!loaded.meta.currentRecruiterId) {
-        setRoleState("candidate");
-      }
-      if (loaded.db.shortlists[0]?.token) {
-        setActiveShortlistToken(loaded.db.shortlists[0].token);
-      }
-      setLiveStatus("connected");
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : "Failed to load live database.";
-      setLiveError(msg);
-      if (msg.toLowerCase().includes("session expired")) {
-        window.localStorage.removeItem(LIVE_TOKEN_KEY);
+  const refreshLiveData = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!isLiveSupabase) return;
+      const token = getAccessToken();
+      if (!token) {
         setLiveStatus("unauthenticated");
-      } else {
-        setLiveStatus("error");
+        setLiveMeta(null);
+        setLiveUserEmail(null);
+        setDb(EMPTY_DB);
+        setNotifications([]);
+        setLiveMyApplications([]);
+        return;
       }
-    }
-  }, [isLiveSupabase]);
+
+      if (!options?.silent) {
+        setLiveStatus("loading");
+      }
+      setLiveError(null);
+      try {
+        const loaded = await fetchLiveDatabase(token);
+        setDb(loaded.db);
+        setNotifications(loaded.notifications);
+        setLiveMyApplications(loaded.myApplications);
+        setLiveMeta(loaded.meta);
+        setLiveUserEmail(loaded.userEmail);
+        if (!loaded.meta.currentRecruiterId) {
+          setRoleState("candidate");
+        }
+        if (loaded.db.shortlists[0]?.token) {
+          setActiveShortlistToken(loaded.db.shortlists[0].token);
+        }
+        setLiveStatus("connected");
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : "Failed to load live database.";
+        setLiveError(msg);
+        if (msg.toLowerCase().includes("session expired")) {
+          window.localStorage.removeItem(LIVE_TOKEN_KEY);
+          setLiveStatus("unauthenticated");
+        } else if (!options?.silent) {
+          setLiveStatus("error");
+        }
+      }
+    },
+    [isLiveSupabase],
+  );
 
   useEffect(() => {
     if (!isLiveSupabase) return;
@@ -331,6 +345,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     setLiveUserEmail(null);
     setDb(EMPTY_DB);
     setNotifications([]);
+    setLiveMyApplications([]);
     pushToast({
       title: "Signed out",
       description: "Your Supabase session has been cleared from this browser.",
@@ -408,10 +423,10 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
                     description: res.error,
                     variant: "error",
                   });
-                  void refreshLiveData();
+                  void refreshLiveData({ silent: true });
                 } else if (toStage === "joined") {
-                  // Refresh so DB trigger's status='closed' reflects immediately
-                  void refreshLiveData();
+                  // Silent refresh so DB trigger's status='closed' reflects without flashing
+                  void refreshLiveData({ silent: true });
                 }
               })
               .catch((err) => {
@@ -421,7 +436,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
                     err instanceof Error ? err.message : "Could not save move.",
                   variant: "error",
                 });
-                void refreshLiveData();
+                void refreshLiveData({ silent: true });
               });
           }
         }
@@ -469,7 +484,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
           expectedCtc: input.expectedCtc.trim(),
           skills: input.skills,
         });
-        await refreshLiveData();
+        await refreshLiveData({ silent: true });
         pushToast({
           title: "Candidate saved to Supabase",
           description: `${input.fullName.trim()} added to Sourced.`,
@@ -535,7 +550,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         }));
         pushToast({
           title: "Job added (in memory)",
-          description: `${newJob.title} added to Active mandates.`,
+          description: `${newJob.title} added to Mandates.`,
           variant: "success",
         });
         return { ok: true, slug };
@@ -560,7 +575,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
           compensation: input.compensation.trim(),
           summary: input.summary.trim(),
         });
-        await refreshLiveData();
+        await refreshLiveData({ silent: true });
         pushToast({
           title: "Job saved to Supabase",
           description: `${input.title.trim()} is now live.`,
@@ -623,7 +638,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
                   );
                 }
               }
-              await refreshLiveData();
+              await refreshLiveData({ silent: true });
             })
             .catch((err) => {
               pushToast({
@@ -632,7 +647,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
                   err instanceof Error ? err.message : "Sync failed.",
                 variant: "error",
               });
-              void refreshLiveData();
+              void refreshLiveData({ silent: true });
             });
         }
       }
@@ -689,7 +704,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
 
         if (valid.length > 0) {
           void submitShortlistDecisionsRemote(token, valid)
-            .then(() => refreshLiveData())
+            .then(() => refreshLiveData({ silent: true }))
             .catch((err) => {
               pushToast({
                 title: "Failed to submit decisions to Supabase",
@@ -772,15 +787,18 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
 
   const markAllNotificationsRead = useCallback(() => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-    if (isLiveSupabase && liveMeta?.agencyId) {
+    if (isLiveSupabase) {
       const token = getAccessToken();
-      if (token) {
-        void markAllNotificationsReadLive(token, liveMeta.agencyId).catch(
-          () => {},
-        );
-      }
+      if (!token) return;
+      const candidateId = !liveMeta?.currentRecruiterId
+        ? db.candidates[0]?.id
+        : undefined;
+      void markAllNotificationsReadLive(token, {
+        agencyId: liveMeta?.agencyId,
+        candidateId,
+      }).catch(() => {});
     }
-  }, [isLiveSupabase, liveMeta?.agencyId]);
+  }, [isLiveSupabase, liveMeta?.agencyId, liveMeta?.currentRecruiterId, db.candidates]);
 
   const addNote = useCallback(
     (applicationId: string, body: string) => {
@@ -831,8 +849,11 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     async (
       jobId: string,
       candidateId: string,
+      jobTitleHint?: string,
     ): Promise<{ ok: boolean; error?: string }> => {
       const targetJob = db.jobs.find((j) => j.id === jobId);
+      const resolvedTitle =
+        jobTitleHint?.trim() || targetJob?.title || "this role";
       if (targetJob) {
         if (targetJob.status !== "open") {
           return {
@@ -851,19 +872,23 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      const exists = db.applications.some(
-        (a) => a.jobId === jobId && a.candidateId === candidateId,
-      );
+      const exists =
+        db.applications.some(
+          (a) => a.jobId === jobId && a.candidateId === candidateId,
+        ) || liveMyApplications.some((a) => a.jobSlug === jobId);
       if (exists) {
         return {
           ok: false,
-          error: "You have already applied to this position.",
+          error: `You have already applied to ${resolvedTitle}.`,
         };
       }
 
       if (!isLiveSupabase) {
         const now = new Date().toISOString();
         const appId = `app-${Date.now()}`;
+        const candName =
+          db.candidates.find((c) => c.id === candidateId)?.fullName ??
+          "Candidate";
         setDb((prev) => ({
           ...prev,
           applications: [
@@ -882,7 +907,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
                   toStage: "sourced",
                   changedBy: "Candidate (Portal)",
                   at: now,
-                  note: "Applied via job discovery (in memory).",
+                  note: `Applied to ${resolvedTitle} via job discovery (in memory).`,
                 },
               ],
               notes: [],
@@ -890,9 +915,21 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             ...prev.applications,
           ],
         }));
+        setNotifications((prev) => [
+          {
+            id: `notif-apply-${Date.now()}`,
+            kind: "candidate_update",
+            title: `Applied to ${resolvedTitle}`,
+            description: `${candName} — Track your progress under Applied Jobs.`,
+            href: "/jobs/?tab=applied",
+            at: now,
+            read: false,
+          },
+          ...prev,
+        ]);
         pushToast({
-          title: "Application submitted (demo)",
-          description: "Visible immediately on the recruiter pipeline board.",
+          title: `Applied to ${resolvedTitle}`,
+          description: "Track your application anytime under Applied Jobs.",
           variant: "success",
         });
         return { ok: true };
@@ -907,12 +944,31 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
+        let finalTitle = resolvedTitle;
         if (!liveMeta?.currentRecruiterId) {
-          await applyToOpenJobRpcLive(
+          const applied = await applyToOpenJobRpcLive(
             token,
             jobId,
             liveMeta?.resumeIdByCandidateId[candidateId],
           );
+          if (applied.jobTitle) {
+            finalTitle = applied.jobTitle;
+          }
+          setLiveMyApplications((prev) => [
+            {
+              id: applied.id,
+              jobSlug: applied.jobSlug,
+              jobTitle: finalTitle,
+              clientName: applied.clientName ?? "Hiring Partner",
+              location: applied.location ?? "",
+              category: "",
+              compensation: "",
+              jobStatus: "open",
+              stage: applied.stage,
+              stageEnteredAt: new Date().toISOString(),
+            },
+            ...prev.filter((item) => item.jobSlug !== applied.jobSlug),
+          ]);
         } else {
           const jobUuid = liveMeta.jobUuidBySlug[jobId];
           if (!liveMeta.agencyId || !jobUuid) {
@@ -928,10 +984,11 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             changedBy: liveMeta.currentRecruiterName || "Candidate",
           });
         }
-        await refreshLiveData();
+        // Silent refresh avoids flipping liveStatus to "loading" (no page flash!)
+        await refreshLiveData({ silent: true });
         pushToast({
-          title: "Application submitted",
-          description: "Your application has been recorded in Supabase.",
+          title: `Applied to ${finalTitle}`,
+          description: "Track progress anytime under Applied Jobs or the notification bell.",
           variant: "success",
         });
         return { ok: true };
@@ -939,12 +996,21 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         const raw =
           err instanceof Error ? err.message : "Could not submit application.";
         const friendly = raw.includes("23505")
-          ? "You have already applied to this position."
+          ? `You have already applied to ${resolvedTitle}.`
           : raw;
         return { ok: false, error: friendly };
       }
     },
-    [db.applications, db.jobs, isLiveSupabase, liveMeta, pushToast, refreshLiveData],
+    [
+      db.applications,
+      db.candidates,
+      db.jobs,
+      isLiveSupabase,
+      liveMeta,
+      liveMyApplications,
+      pushToast,
+      refreshLiveData,
+    ],
   );
 
   const scheduleInterview = useCallback(
@@ -959,15 +1025,42 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
       const iso = parsed.toISOString();
 
+      const app = db.applications.find((a) => a.id === applicationId);
+      const job = app ? db.jobs.find((j) => j.id === app.jobId) : undefined;
+      const cand = app
+        ? db.candidates.find((c) => c.id === app.candidateId)
+        : undefined;
+      const jobLabel = job?.title ?? "your application";
+      const slotLabel = parsed.toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+
       setDb((prev) => ({
         ...prev,
-        applications: prev.applications.map((app) =>
-          app.id === applicationId ? { ...app, interviewAt: iso } : app,
+        applications: prev.applications.map((item) =>
+          item.id === applicationId ? { ...item, interviewAt: iso } : item,
         ),
       }));
 
       if (summaryNote?.trim()) {
         addNote(applicationId, summaryNote.trim());
+      }
+
+      if (!isLiveSupabase && app) {
+        setNotifications((prev) => [
+          {
+            id: `notif-iv-${Date.now()}`,
+            kind: "candidate_update",
+            title: `Interview scheduled: ${jobLabel}`,
+            description: `${cand?.fullName ?? "Candidate"} • ${slotLabel} IST`,
+            href: "/jobs/?tab=applied",
+            at: new Date().toISOString(),
+            read: false,
+          },
+          ...prev,
+        ]);
       }
 
       if (isLiveSupabase) {
@@ -977,9 +1070,19 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         }
         try {
           await scheduleInterviewLive(token, applicationId, iso);
-          await refreshLiveData();
+          if (liveMeta?.agencyId && app) {
+            await insertNotificationLive(token, {
+              agencyId: liveMeta.agencyId,
+              recipientCandidateId: app.candidateId,
+              kind: "candidate_update",
+              title: `Interview scheduled: ${jobLabel}`,
+              description: `Scheduled for ${slotLabel} IST. Check Applied Jobs for details.`,
+              href: "/jobs/?tab=applied",
+            }).catch(() => {});
+          }
+          await refreshLiveData({ silent: true });
         } catch (err) {
-          void refreshLiveData();
+          void refreshLiveData({ silent: true });
           return {
             ok: false,
             error:
@@ -991,26 +1094,59 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       pushToast({
-        title: "Interview scheduled",
-        description: "Updated on the candidate timeline and Dashboard Today list.",
+        title: `Interview scheduled${job ? `: ${job.title}` : ""}`,
+        description: `${cand ? `${cand.fullName} • ` : ""}${slotLabel} IST — updated on timeline and Today list.`,
         variant: "success",
       });
       return { ok: true };
     },
-    [addNote, isLiveSupabase, pushToast, refreshLiveData],
+    [
+      addNote,
+      db.applications,
+      db.candidates,
+      db.jobs,
+      isLiveSupabase,
+      liveMeta?.agencyId,
+      pushToast,
+      refreshLiveData,
+    ],
   );
 
   const cancelInterview = useCallback(
     async (
       applicationId: string,
     ): Promise<{ ok: boolean; error?: string }> => {
+      const app = db.applications.find((a) => a.id === applicationId);
+      const job = app ? db.jobs.find((j) => j.id === app.jobId) : undefined;
+      const cand = app
+        ? db.candidates.find((c) => c.id === app.candidateId)
+        : undefined;
+      const jobLabel = job?.title ?? "your application";
+
       setDb((prev) => ({
         ...prev,
-        applications: prev.applications.map((app) =>
-          app.id === applicationId ? { ...app, interviewAt: undefined } : app,
+        applications: prev.applications.map((item) =>
+          item.id === applicationId
+            ? { ...item, interviewAt: undefined }
+            : item,
         ),
       }));
       addNote(applicationId, "Interview cancelled");
+
+      if (!isLiveSupabase && app) {
+        setNotifications((prev) => [
+          {
+            id: `notif-iv-cancel-${Date.now()}`,
+            kind: "candidate_update",
+            title: `Interview cancelled: ${jobLabel}`,
+            description: `${cand?.fullName ?? "Candidate"} — slot cleared.`,
+            href: "/jobs/?tab=applied",
+            at: new Date().toISOString(),
+            read: false,
+          },
+          ...prev,
+        ]);
+      }
 
       if (isLiveSupabase) {
         const token = getAccessToken();
@@ -1019,9 +1155,19 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         }
         try {
           await scheduleInterviewLive(token, applicationId, null);
-          await refreshLiveData();
+          if (liveMeta?.agencyId && app) {
+            await insertNotificationLive(token, {
+              agencyId: liveMeta.agencyId,
+              recipientCandidateId: app.candidateId,
+              kind: "candidate_update",
+              title: `Interview cancelled: ${jobLabel}`,
+              description: "The previously scheduled slot was cleared by the recruiting team.",
+              href: "/jobs/?tab=applied",
+            }).catch(() => {});
+          }
+          await refreshLiveData({ silent: true });
         } catch (err) {
-          void refreshLiveData();
+          void refreshLiveData({ silent: true });
           return {
             ok: false,
             error:
@@ -1033,13 +1179,22 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       pushToast({
-        title: "Interview cancelled",
-        description: "Slot cleared from the candidate timeline and Today list.",
+        title: `Interview cancelled${job ? `: ${job.title}` : ""}`,
+        description: `${cand ? `${cand.fullName} — ` : ""}slot cleared from timeline and Today list.`,
         variant: "default",
       });
       return { ok: true };
     },
-    [addNote, isLiveSupabase, pushToast, refreshLiveData],
+    [
+      addNote,
+      db.applications,
+      db.candidates,
+      db.jobs,
+      isLiveSupabase,
+      liveMeta?.agencyId,
+      pushToast,
+      refreshLiveData,
+    ],
   );
 
   const confirmCandidateResume = useCallback(
@@ -1151,7 +1306,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             "Resume uploaded to private storage — review and confirm extracted details.",
           skills: existing?.skills ?? [],
         });
-        await refreshLiveData();
+        await refreshLiveData({ silent: true });
         pushToast({
           title: "Resume saved to private storage",
           description: `${file.name} uploaded with consent recorded. Review fields and click Confirm & save profile.`,
@@ -1200,16 +1355,19 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             skills: patch.skills,
           })
             .then(() => {
-              const resumeId = liveMeta?.resumeIdByCandidateId[candidateId];
+              // Only recruiters may mark parsed resumes confirmed via RLS
+              const resumeId = liveMeta?.currentRecruiterId
+                ? liveMeta.resumeIdByCandidateId[candidateId]
+                : undefined;
               if (resumeId) {
                 return confirmResumeLive(
                   token,
                   resumeId,
-                  liveMeta?.currentRecruiterName ?? "Candidate",
+                  liveMeta?.currentRecruiterName ?? "Recruiter",
                 );
               }
             })
-            .then(() => refreshLiveData())
+            .then(() => refreshLiveData({ silent: true }))
             .catch((err) => {
               pushToast({
                 title: "Could not save profile to Supabase",
@@ -1314,6 +1472,52 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       ? Boolean(liveMeta?.currentRecruiterId)
       : role === "recruiter";
 
+  const myApplications = useMemo<MyApplicationItem[]>(() => {
+    if (isLiveSupabase && liveStatus === "connected" && !liveIsRecruiter) {
+      return liveMyApplications;
+    }
+    const cand =
+      db.candidates.find((c) => c.id === portalSession.candidateId) ??
+      db.candidates[0];
+    if (!cand) return [];
+    return db.applications
+      .filter((a) => a.candidateId === cand.id)
+      .map((app) => {
+        const job = db.jobs.find((j) => j.id === app.jobId);
+        const client = job
+          ? db.clients.find((c) => c.id === job.clientId)
+          : undefined;
+        return {
+          id: app.id,
+          jobSlug: app.jobId,
+          jobTitle: job?.title ?? "Role",
+          clientName: client?.name ?? "Hiring Partner",
+          location: job?.location ?? "",
+          category: job?.category ?? "",
+          compensation: job?.compensation ?? "",
+          jobStatus: job?.status ?? "open",
+          stage: app.stage,
+          stageEnteredAt: app.stageEnteredAt,
+          interviewAt: app.interviewAt,
+        };
+      })
+      .sort(
+        (a, b) =>
+          new Date(b.stageEnteredAt).getTime() -
+          new Date(a.stageEnteredAt).getTime(),
+      );
+  }, [
+    isLiveSupabase,
+    liveStatus,
+    liveIsRecruiter,
+    liveMyApplications,
+    db.candidates,
+    db.applications,
+    db.jobs,
+    db.clients,
+    portalSession.candidateId,
+  ]);
+
   const value = useMemo<DemoStoreValue>(
     () => ({
       db,
@@ -1324,6 +1528,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       liveRecruiterName: liveMeta?.currentRecruiterName ?? null,
       liveIsRecruiter,
       liveError,
+      myApplications,
       refreshLiveData,
       ensureCandidateSelfProfile,
       signOutLive,
@@ -1366,6 +1571,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       liveMeta?.currentRecruiterName,
       liveIsRecruiter,
       liveError,
+      myApplications,
       refreshLiveData,
       ensureCandidateSelfProfile,
       signOutLive,

@@ -202,3 +202,13 @@
   - Built dedicated `/portal/login/` (`app/portal/login/page.tsx`, `components/auth/candidate-login-view.tsx`) and added **Candidate | Recruiter** tab switchers + role-aware `"Already signed in"` routing on `components/auth/login-view.tsx`
   - Updated `app/auth/callback/page.tsx` to self-onboard candidates from `sessionStorage` consent context before routing (`recruiter → /dashboard/`, `candidate → /portal/`)
   - Updated `lib/data/supabase/live-db.ts`, `lib/store/demo-store.tsx` (`liveIsRecruiter`, `ensureCandidateSelfProfile`, auto-candidate role switching, candidate `applyToOpenJobRpcLive`), `components/portal/portal-view.tsx`, `components/jobs/job-discovery-view.tsx` (public feed for signed-in candidates), and `components/shell/topbar.tsx` (dual Candidate/Recruiter sign-in links)
+
+## 30 Dec 2026 — Phase 14 (Silent Apply, Candidate Notifications & Applied Jobs Tracker)
+**Done when:** Applying never flashes a full-page loading state, toasts and persistent notifications name the exact job applied to for both recruiter and candidate, candidates have a live notification bell + stage-move alerts, `/jobs/` has an `Applied Jobs` tab backed by `list_my_applications`, and lint/tests/types/both builds pass.
+
+- **Done:**
+  - Added `supabase/migrations/0009_candidate_notifications_and_applied.sql` (`recipient_candidate_id` + single-policy-per-action RLS on `notifications`, updated `apply_to_open_job` & `move_application_stage` notifications naming the exact job, and `list_my_applications()` RPC) — **applied on `duetwiflvuanturnegxt`**
+  - Added `refreshLiveData({ silent: true })`, job-named apply toast + mock notification, and unified `myApplications` in `lib/store/demo-store.tsx` + `lib/data/supabase/live-db.ts`
+  - Enabled `<NotificationsMenu />` for candidates in `components/shell/topbar.tsx` with role-aware copy/links in `components/shell/notifications-menu.tsx`
+  - Added **`Open Roles | Applied Jobs`** tabs (`?tab=applied`) in `components/jobs/job-discovery-view.tsx` and synced real job titles/clients in `components/portal/portal-view.tsx`
+  - Follow-up audit fixes: switched all post-mutation `refreshLiveData()` calls to `{ silent: true }` (zero refresh flashes across stage moves, job/candidate creation, shortlists, interviews, resume uploads, profile edits), added persistent candidate notifications + job-named toasts on `scheduleInterview` / `cancelInterview` (`insertNotificationLive`), skipped recruiter-only `confirmResumeLive` for candidate profile saves, hid `<RoleSwitcher />` for real signed-in live candidates, gated `/jobs` `"Open pipeline"` link on `liveIsRecruiter`, and cleaned stale `"in memory"` / `"Open Mandates"` copy in `candidate-profile-view.tsx` and `sidebar.tsx`

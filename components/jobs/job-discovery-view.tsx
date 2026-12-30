@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   Briefcase,
+  CalendarClock,
   CheckCircle2,
   Loader2,
   MapPin,
@@ -27,6 +28,8 @@ import {
   getRemainingOpenings,
   paginateItems,
 } from "@/lib/rules/job-insights";
+import { cn, formatDateTime, formatShortDate } from "@/lib/utils";
+
 import { useDemoStore } from "@/lib/store/demo-store";
 
 export function JobDiscoveryView() {
@@ -37,10 +40,12 @@ export function JobDiscoveryView() {
     liveStatus,
     liveIsRecruiter,
     portalSession,
+    myApplications,
     applyToJob,
     pushToast,
   } = useDemoStore();
 
+  const [activeTab, setActiveTab] = useState<"open" | "applied">("open");
   const [query, setQuery] = useState("");
   const [locationFilter, setLocationFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -49,18 +54,29 @@ export function JobDiscoveryView() {
   const [applyingJobId, setApplyingJobId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get("tab") === "applied") {
+      setActiveTab("applied");
+    }
+  }, []);
+
+  const switchTab = (next: "open" | "applied") => {
+    setActiveTab(next);
+    if (typeof window !== "undefined") {
+      const url = next === "applied" ? "/jobs/?tab=applied" : "/jobs/";
+      window.history.replaceState(null, "", url);
+    }
+  };
+
   const activeCandidate =
     db.candidates.find((c) => c.id === portalSession.candidateId) ??
     db.candidates[0];
 
   const appliedJobIds = useMemo(() => {
-    if (!activeCandidate) return new Set<string>();
-    return new Set(
-      db.applications
-        .filter((a) => a.candidateId === activeCandidate.id)
-        .map((a) => a.jobId),
-    );
-  }, [db.applications, activeCandidate]);
+    return new Set(myApplications.map((item) => item.jobSlug));
+  }, [myApplications]);
 
   const usePublicJobFeed =
     isLiveSupabase && (!liveIsRecruiter || liveStatus !== "connected");
@@ -151,11 +167,11 @@ export function JobDiscoveryView() {
     [filteredJobs, page],
   );
 
-  const handleApply = async (jobId: string) => {
+  const handleApply = async (jobId: string, jobTitle: string) => {
     if (isLiveSupabase && liveStatus !== "connected") {
       pushToast({
         title: "Candidate sign-in required",
-        description: "Sign in via /portal/login to apply to this role.",
+        description: `Sign in via /portal/login to apply to ${jobTitle}.`,
         variant: "warning",
       });
       return;
@@ -163,14 +179,14 @@ export function JobDiscoveryView() {
     if (!activeCandidate && !(isLiveSupabase && !liveIsRecruiter)) {
       pushToast({
         title: "Sign in to apply",
-        description: "Open the Candidate Portal or sign in to submit your application.",
+        description: `Open the Candidate Portal or sign in to apply to ${jobTitle}.`,
         variant: "warning",
       });
       return;
     }
 
     setApplyingJobId(jobId);
-    const res = await applyToJob(jobId, activeCandidate?.id ?? "");
+    const res = await applyToJob(jobId, activeCandidate?.id ?? "", jobTitle);
     setApplyingJobId(null);
     if (!res.ok) {
       pushToast({
@@ -240,8 +256,157 @@ export function JobDiscoveryView() {
         </div>
       </section>
 
-      {/* Listings */}
-      {loadingPublic ? (
+      {/* Open Roles / Applied Jobs tab strip */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Job views"
+          className="inline-flex rounded-xl border border-border bg-white p-1 shadow-sm"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "open"}
+            onClick={() => switchTab("open")}
+            className={cn(
+              "font-tabular rounded-lg px-4 py-1.5 text-xs font-semibold transition-all",
+              activeTab === "open"
+                ? "bg-brand-navy text-white shadow-sm"
+                : "text-slate-600 hover:bg-slate-50 hover:text-brand-navy",
+            )}
+          >
+            Open Roles ({filteredJobs.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "applied"}
+            onClick={() => switchTab("applied")}
+            className={cn(
+              "font-tabular rounded-lg px-4 py-1.5 text-xs font-semibold transition-all",
+              activeTab === "applied"
+                ? "bg-emerald-700 text-white shadow-sm"
+                : "text-slate-600 hover:bg-slate-50 hover:text-emerald-800",
+            )}
+          >
+            Applied Jobs ({myApplications.length})
+          </button>
+        </div>
+
+        {activeTab === "applied" && myApplications.length > 0 ? (
+          <Link
+            href="/portal"
+            className="text-xs font-semibold text-brand-navy hover:underline"
+          >
+            Full progress tracker →
+          </Link>
+        ) : null}
+      </div>
+
+      {/* Listings or Applied Jobs */}
+      {activeTab === "applied" ? (
+        myApplications.length === 0 ? (
+          <Card>
+            <CardContent className="space-y-3 p-10 text-center">
+              <Briefcase className="mx-auto h-7 w-7 text-slate-300" />
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-slate-900">
+                  {isLiveSupabase && liveStatus !== "connected"
+                    ? "Sign in to track your applied jobs"
+                    : "No applications yet"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {isLiveSupabase && liveStatus !== "connected"
+                    ? "Use your Candidate Portal login to view every job you applied to and live stage updates."
+                    : "Apply to any open role and it will appear here immediately with live status tracking."}
+                </p>
+              </div>
+              {isLiveSupabase && liveStatus !== "connected" ? (
+                <Link
+                  href="/portal/login"
+                  className="inline-flex h-9 items-center justify-center rounded-lg bg-emerald-700 px-4 text-xs font-semibold text-white hover:bg-emerald-800"
+                >
+                  Candidate sign in →
+                </Link>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => switchTab("open")}
+                >
+                  Browse open roles
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {myApplications.map((app) => (
+              <Card
+                key={app.id}
+                className="animate-fade-up flex flex-col justify-between"
+              >
+                <CardHeader className="pb-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <CardTitle className="text-base">{app.jobTitle}</CardTitle>
+                      <CardDescription className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                        <span className="font-medium text-slate-700">
+                          {app.clientName}
+                        </span>
+                        {app.location ? (
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="h-3 w-3" />
+                            {app.location}
+                          </span>
+                        ) : null}
+                      </CardDescription>
+                    </div>
+                    <Badge variant="success" className="capitalize">
+                      {app.stage.replace(/_/g, " ")}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    {app.category ? (
+                      <Badge variant="secondary" className="font-normal">
+                        {app.category}
+                      </Badge>
+                    ) : null}
+                    {app.compensation ? (
+                      <span className="font-semibold text-slate-800">
+                        {app.compensation}
+                      </span>
+                    ) : null}
+                    {app.jobStatus === "closed" ? (
+                      <Badge variant="destructive">Closed</Badge>
+                    ) : null}
+                  </div>
+                  {app.interviewAt ? (
+                    <p className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900">
+                      <CalendarClock className="h-3.5 w-3.5 text-amber-600" />
+                      Interview: {formatDateTime(app.interviewAt)}
+                    </p>
+                  ) : null}
+                  <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
+                    <span className="text-muted-foreground">
+                      Updated {formatShortDate(app.stageEnteredAt)}
+                    </span>
+                    <Link
+                      href="/portal"
+                      className="inline-flex items-center gap-1 font-semibold text-brand-navy hover:underline"
+                    >
+                      Track progress
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )
+      ) : loadingPublic ? (
         <Card>
           <CardContent className="flex items-center justify-center gap-2 p-10 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin text-brand-teal" />
@@ -310,7 +475,7 @@ export function JobDiscoveryView() {
                   </div>
 
                   <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                    {role === "recruiter" ? (
+                    {role === "recruiter" && liveIsRecruiter ? (
                       <Link
                         href={`/jobs/${job.id}`}
                         className="inline-flex items-center gap-1 text-xs font-medium text-brand-navy hover:underline"
@@ -320,7 +485,7 @@ export function JobDiscoveryView() {
                       </Link>
                     ) : (
                       <span className="text-[11px] text-muted-foreground">
-                        Unique application guard active
+                        Track status in Applied Jobs
                       </span>
                     )}
 
@@ -334,7 +499,7 @@ export function JobDiscoveryView() {
                         size="sm"
                         variant="accent"
                         disabled={busy || (isLiveSupabase && liveStatus !== "connected")}
-                        onClick={() => void handleApply(job.id)}
+                        onClick={() => void handleApply(job.id, job.title)}
                       >
                         {busy ? (
                           <Loader2 className="h-3.5 w-3.5 animate-spin" />

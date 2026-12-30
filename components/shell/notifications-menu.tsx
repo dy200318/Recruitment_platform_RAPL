@@ -13,7 +13,7 @@ import { useDemoStore } from "@/lib/store/demo-store";
 import { cn, formatDateTime } from "@/lib/utils";
 
 export function NotificationsMenu() {
-  const { notifications, markNotificationRead, markAllNotificationsRead } =
+  const { role, notifications, markNotificationRead, markAllNotificationsRead } =
     useDemoStore();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -69,7 +69,11 @@ export function NotificationsMenu() {
       {open ? (
         <div
           role="region"
-          aria-label="Recruiter notifications"
+          aria-label={
+            role === "candidate"
+              ? "Candidate notifications"
+              : "Recruiter notifications"
+          }
           className="absolute right-0 top-11 z-40 w-[min(23rem,calc(100vw-2rem))] overflow-hidden rounded-xl border border-border bg-white shadow-xl"
         >
           <div className="flex items-center justify-between border-b border-border bg-slate-50/80 px-4 py-2.5">
@@ -103,8 +107,9 @@ export function NotificationsMenu() {
                   No updates yet
                 </p>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  When a client accepts or rejects a shortlist, the summary and
-                  comments will appear right here.
+                  {role === "candidate"
+                    ? "Your job applications, stage updates, and interview alerts will appear right here."
+                    : "When a candidate applies or a client reviews a shortlist, the summary will appear right here."}
                 </p>
               </div>
             ) : (
@@ -197,7 +202,9 @@ export function NotificationsMenu() {
                           }}
                           className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-teal hover:underline"
                         >
-                          Open job board
+                          {role === "candidate" || notif.href.includes("tab=applied")
+                            ? "View applied jobs"
+                            : "Open job board"}
                           <ArrowRight className="h-3 w-3" />
                         </Link>
                       </div>

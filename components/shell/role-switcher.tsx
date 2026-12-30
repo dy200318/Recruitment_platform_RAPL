@@ -23,9 +23,22 @@ const ROLE_OPTIONS: {
 ];
 
 export function RoleSwitcher() {
-  const { db, isLiveSupabase, activeShortlistToken, role, setRole, pushToast } =
-    useDemoStore();
+  const {
+    db,
+    isLiveSupabase,
+    liveStatus,
+    liveIsRecruiter,
+    activeShortlistToken,
+    role,
+    setRole,
+    pushToast,
+  } = useDemoStore();
   const router = useRouter();
+
+  // Hide the demo preview switcher from real signed-in candidate accounts
+  if (isLiveSupabase && liveStatus === "connected" && !liveIsRecruiter) {
+    return null;
+  }
 
   const liveClientHref =
     db.shortlists.find((s) => s.token === activeShortlistToken)?.token ??

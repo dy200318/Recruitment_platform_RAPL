@@ -194,7 +194,9 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
             />
           ) : null}
 
-          {role === "recruiter" ? <NotificationsMenu /> : null}
+          {role === "recruiter" || role === "candidate" ? (
+            <NotificationsMenu />
+          ) : null}
           <RoleSwitcher />
         </div>
       </div>

@@ -147,7 +147,9 @@ export function CandidateProfileView({
     setNoteText("");
     pushToast({
       title: "Note added",
-      description: `Saved to ${candidate.fullName}'s timeline (in memory).`,
+      description: isLiveSupabase
+        ? `Saved to ${candidate.fullName}'s timeline in Supabase.`
+        : `Saved to ${candidate.fullName}'s timeline (in memory).`,
       variant: "success",
     });
   };
