@@ -21,6 +21,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Pagination } from "@/components/ui/pagination";
 import { listOpenJobsRemote, type PublicOpenJob } from "@/lib/data/supabase";
 import {
@@ -204,11 +205,12 @@ export function JobDiscoveryView() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
             <MapPin className="h-3.5 w-3.5 text-emerald-300" />
-            <select
+            <Select
               value={locationFilter}
               onChange={(e) => setLocationFilter(e.target.value)}
               aria-label="Filter by location"
-              className="bg-transparent text-xs font-semibold text-white focus:outline-none [&>option]:text-slate-900"
+              className="gap-1 bg-transparent text-xs font-semibold text-white focus-within:ring-white/50"
+              chevronClassName="text-white/90"
             >
               <option value="">All locations</option>
               {locations.map((loc) => (
@@ -216,7 +218,7 @@ export function JobDiscoveryView() {
                   {loc}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <Badge className="border-white/20 bg-white/15 text-xs text-white hover:bg-white/20">
             {filteredJobs.length} open role{filteredJobs.length === 1 ? "" : "s"}
@@ -241,18 +243,19 @@ export function JobDiscoveryView() {
               aria-label="Search open jobs"
             />
           </div>
-          <select
+          <Select
+            fullWidth
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             aria-label="Filter by category"
-            className="h-10 rounded-full border-0 bg-white px-4 text-sm font-medium text-slate-800 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            className="h-10 rounded-full border-0 bg-white px-4 text-sm font-medium text-slate-800 shadow-sm focus-within:ring-white/60"
           >
             {categories.map((cat) => (
               <option key={cat} value={cat}>
                 {cat === "all" ? "All categories" : cat}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </section>
 

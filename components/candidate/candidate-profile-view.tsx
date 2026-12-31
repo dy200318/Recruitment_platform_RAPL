@@ -33,6 +33,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
 import { createSignedResumeUrlRemote } from "@/lib/data/supabase";
 import {
   fetchInterviewsForApplicationLive,
@@ -490,11 +491,11 @@ export function CandidateProfileView({
                   <span className="text-xs font-medium text-slate-500">
                     Pipeline stage:
                   </span>
-                  <select
+                  <Select
                     value={application.stage}
                     onChange={(e) => handleStageChange(e.target.value as Stage)}
                     aria-label="Change candidate stage"
-                    className="h-8 rounded-md border border-border bg-white px-2.5 py-0 text-xs font-medium leading-tight text-slate-800 focus:border-brand-navy focus:outline-none"
+                    className="h-8 rounded-md border border-border bg-white px-2.5 text-xs font-medium text-slate-800 focus-within:border-brand-navy focus-within:ring-1 focus-within:ring-brand-navy/30"
                   >
                     {ALL_STAGES.map((stage) => {
                       const allowed =
@@ -507,7 +508,7 @@ export function CandidateProfileView({
                         </option>
                       );
                     })}
-                  </select>
+                  </Select>
                   <span className="text-[11px] text-muted-foreground">
                     Entered {formatShortDate(application.stageEnteredAt)} • v{application.version}
                   </span>
@@ -657,7 +658,8 @@ export function CandidateProfileView({
                             aria-label="Interview date"
                             className="h-8 rounded-md border border-input bg-white px-2 text-xs text-slate-800"
                           />
-                          <select
+                          <Select
+                            fullWidth
                             value={interviewMode}
                             onChange={(e) =>
                               setInterviewMode(
@@ -670,7 +672,7 @@ export function CandidateProfileView({
                             <option value="video">Video call</option>
                             <option value="phone">Phone screen</option>
                             <option value="onsite">Onsite</option>
-                          </select>
+                          </Select>
                           <input
                             type="url"
                             value={meetingUrl}

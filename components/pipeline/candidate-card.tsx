@@ -10,6 +10,7 @@ import {
   ArrowRightLeft,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Select } from "@/components/ui/select";
 import {
   ALL_STAGES,
   STAGE_META,
@@ -177,11 +178,13 @@ export function CandidateCard({
           <label className="sr-only" htmlFor={`move-${application.id}`}>
             Move {candidate.fullName} to stage
           </label>
-          <select
+          <Select
+            fullWidth
             id={`move-${application.id}`}
             value={application.stage}
             onChange={(e) => onQuickMove(application.id, e.target.value as Stage)}
-            className="h-6 w-full rounded border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-medium text-slate-700 focus:border-brand-navy focus:outline-none"
+            className="h-6 rounded border border-slate-200 bg-slate-50 px-1.5 text-[11px] font-medium text-slate-700 focus-within:border-brand-navy focus-within:ring-1 focus-within:ring-brand-navy/30"
+            chevronClassName="h-3 w-3"
           >
             {ALL_STAGES.map((stage) => {
               const allowed =
@@ -193,7 +196,7 @@ export function CandidateCard({
                 </option>
               );
             })}
-          </select>
+          </Select>
         </div>
       ) : null}
     </div>

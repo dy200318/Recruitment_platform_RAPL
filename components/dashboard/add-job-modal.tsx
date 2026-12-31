@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Briefcase, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { useDemoStore } from "@/lib/store/demo-store";
 
 interface AddJobModalProps {
@@ -181,20 +182,21 @@ export function AddJobModal({ onClose }: AddJobModalProps) {
                 />
               </div>
             ) : (
-              <select
+              <Select
+                fullWidth
                 value={form.clientId}
                 onChange={(e) =>
                   setForm((s) => ({ ...s, clientId: e.target.value }))
                 }
                 aria-label="Select client"
-                className="h-9 w-full rounded-md border border-input bg-white px-3 text-xs font-medium text-slate-800 focus:border-brand-navy focus:outline-none"
+                className="h-9 rounded-md border border-input bg-white px-3 text-xs font-medium text-slate-800 focus-within:border-brand-navy focus-within:ring-1 focus-within:ring-brand-navy/30"
               >
                 {db.clients.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name} ({c.country})
                   </option>
                 ))}
-              </select>
+              </Select>
             )}
           </div>
 

@@ -21,6 +21,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
 import { insertAuditLogLive } from "@/lib/data/supabase/live-db";
 import {
   buildAnalyticsCsv,
@@ -157,11 +158,11 @@ export function ReportsView() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <Select
               value={selectedJobId}
               onChange={(e) => setSelectedJobId(e.target.value)}
               aria-label="Filter report by mandate"
-              className="h-8 rounded-lg border-0 bg-white px-3 py-0 text-xs font-semibold leading-tight text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-white/60"
+              className="h-8 max-w-[240px] rounded-lg border-0 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm focus-within:ring-white/60"
             >
               <option value="all">All mandates ({db.jobs.length})</option>
               {db.jobs.map((job) => (
@@ -169,7 +170,7 @@ export function ReportsView() {
                   {job.title}
                 </option>
               ))}
-            </select>
+            </Select>
             <Button
               type="button"
               size="sm"

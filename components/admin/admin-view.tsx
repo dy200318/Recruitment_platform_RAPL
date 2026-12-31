@@ -20,6 +20,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import {
   createDeletionRequestLive,
   enqueueOutboxEventLive,
@@ -468,18 +469,19 @@ export function AdminView() {
               >
                 Select candidate
               </label>
-              <select
+              <Select
+                fullWidth
                 id="admin-candidate-select"
                 value={selectedCandidateId}
                 onChange={(e) => setSelectedCandidateId(e.target.value)}
-                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm text-slate-800"
+                className="h-9 rounded-md border border-input bg-white px-3 text-sm text-slate-800"
               >
                 {db.candidates.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.fullName} ({c.city || "No city"})
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <Button
@@ -544,7 +546,7 @@ export function AdminView() {
                     <span className="font-semibold text-slate-900">
                       {candidateNameById(item.candidate_id)}
                     </span>
-                    <select
+                    <Select
                       value={item.status}
                       onChange={(e) =>
                         void handleUpdateDeletionStatus(
@@ -559,7 +561,7 @@ export function AdminView() {
                       <option value="in_review">in_review</option>
                       <option value="completed">completed</option>
                       <option value="rejected">rejected</option>
-                    </select>
+                    </Select>
                   </div>
                   <p className="mt-1 text-slate-600">
                     {item.reason || "No reason supplied."}

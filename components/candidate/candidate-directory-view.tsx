@@ -23,6 +23,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Pagination } from "@/components/ui/pagination";
 import {
   fetchCandidatesPageLive,
@@ -275,11 +276,12 @@ export function CandidateDirectoryView() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
             <MapPin className="h-3.5 w-3.5 text-emerald-300" />
-            <select
+            <Select
               value={cityFilter}
               onChange={(e) => setCityFilter(e.target.value)}
               aria-label="Filter by city"
-              className="bg-transparent text-xs font-semibold text-white focus:outline-none [&>option]:text-slate-900"
+              className="gap-1 bg-transparent text-xs font-semibold text-white focus-within:ring-white/50"
+              chevronClassName="text-white/90"
             >
               <option value="">All locations</option>
               {cities.map((city) => (
@@ -287,7 +289,7 @@ export function CandidateDirectoryView() {
                   {city}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge className="border-white/20 bg-white/15 text-xs text-white hover:bg-white/20">
@@ -337,11 +339,12 @@ export function CandidateDirectoryView() {
             variant="hero"
             className="sm:col-span-2"
           />
-          <select
+          <Select
+            fullWidth
             value={stageFilter}
             onChange={(e) => setStageFilter(e.target.value as Stage | "all")}
             aria-label="Filter by pipeline stage"
-            className="h-10 rounded-full border-0 bg-white px-4 text-sm font-medium text-slate-800 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+            className="h-10 rounded-full border-0 bg-white px-4 text-sm font-medium text-slate-800 shadow-sm focus-within:ring-white/60"
           >
             <option value="all">All stages</option>
             {ALL_STAGES.map((stage) => (
@@ -349,7 +352,7 @@ export function CandidateDirectoryView() {
                 {STAGE_META[stage].label}
               </option>
             ))}
-          </select>
+          </Select>
           <div className="relative">
             <Clock className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
             <Input

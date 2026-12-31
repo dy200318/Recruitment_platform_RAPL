@@ -26,6 +26,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Select } from "@/components/ui/select";
 import {
   getPublicShortlistRemote,
   submitShortlistDecisionsRemote,
@@ -522,18 +523,18 @@ export function ShortlistView({ routeToken }: ShortlistViewProps) {
         {viewModel.source === "store" && db.shortlists.length > 1 ? (
           <div className="flex items-center gap-2 text-xs">
             <span className="text-muted-foreground">Shortlist:</span>
-            <select
+            <Select
               value={viewModel.token}
               onChange={(e) => setActiveShortlistToken(e.target.value)}
               aria-label="Switch shortlist"
-              className="h-7 rounded-md border border-border bg-white px-2 text-xs font-mono text-slate-700"
+              className="h-7 rounded-md border border-border bg-white px-2 font-mono text-xs text-slate-700"
             >
               {db.shortlists.map((s) => (
                 <option key={s.id} value={s.token}>
                   {s.token} ({s.items.length})
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         ) : null}
       </div>
