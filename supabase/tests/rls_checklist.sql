@@ -1,12 +1,12 @@
 -- =============================================================================
 -- Right Advisors — Stage B RLS & Cross-Tenant Isolation Verification Suite
--- Run in Supabase SQL Editor AFTER applying 0001_init.sql (and 0002 / 0003).
+-- Run in Supabase SQL Editor AFTER applying migrations 0001–0010.
 -- Wrapped inside BEGIN ... ROLLBACK so zero test rows persist.
 -- =============================================================================
 
 begin;
 
--- 1. Confirm RLS is enabled on EVERY domain table (14/14)
+-- 1. Confirm RLS is enabled on EVERY domain table (18/18)
 do $$
 declare
   v_count integer;
@@ -18,12 +18,13 @@ begin
     and tablename in (
       'pipeline_stages', 'agencies', 'recruiters', 'clients', 'jobs',
       'candidates', 'parsed_resumes', 'consent_records', 'applications',
-      'stage_history', 'notes', 'shortlists', 'shortlist_items', 'notifications'
+      'stage_history', 'notes', 'shortlists', 'shortlist_items', 'notifications',
+      'interviews', 'outbox_events', 'audit_logs', 'deletion_requests'
     );
-  if v_count <> 14 then
-    raise exception 'FAIL: Expected 14 RLS-enabled tables, found %', v_count;
+  if v_count <> 18 then
+    raise exception 'FAIL: Expected 18 RLS-enabled tables, found %', v_count;
   end if;
-  raise notice 'PASS: 14/14 public tables have RLS enabled';
+  raise notice 'PASS: 18/18 public tables have RLS enabled';
 end $$;
 
 -- 2. Confirm private `resumes` bucket is NOT public and enforces 5 MB limit
@@ -41,18 +42,22 @@ begin
   raise notice 'PASS: resumes bucket is private with 5 MB limit';
 end $$;
 
--- 3. Confirm append-only triggers exist on stage_history & consent_records
+-- 3. Confirm append-only triggers exist on stage_history, consent_records & audit_logs
 do $$
 declare
   v_count integer;
 begin
   select count(*) into v_count
   from pg_trigger
-  where tgname in ('trg_stage_history_append_only', 'trg_consent_records_append_only');
-  if v_count <> 2 then
-    raise exception 'FAIL: Expected 2 append-only triggers, found %', v_count;
+  where tgname in (
+    'trg_stage_history_append_only',
+    'trg_consent_records_append_only',
+    'trg_audit_logs_append_only'
+  );
+  if v_count <> 3 then
+    raise exception 'FAIL: Expected 3 append-only triggers, found %', v_count;
   end if;
-  raise notice 'PASS: 2/2 append-only triggers active';
+  raise notice 'PASS: 3/3 append-only triggers active';
 end $$;
 
 -- 4. Seed 2 isolated synthetic agencies, recruiters, candidates, jobs, notes
@@ -104,25 +109,35 @@ values
   ('aaaaaaaa-0000-0000-0000-000000000060', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'aaaaaaaa-0000-0000-0000-000000000030', 'consent-v1.0'),
   ('bbbbbbbb-0000-0000-0000-000000000060', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'bbbbbbbb-0000-0000-0000-000000000030', 'consent-v1.0');
 
--- 5. Anonymous role MUST see zero private rows and cannot move stages
+-- 5. Anonymous role MUST be blocked from private tables (revoked grants since 0007 + RLS)
 set local role anon;
 do $$
 declare
   v_blocked boolean := false;
+  v_tbl text;
+  v_row_count integer;
 begin
-  if (select count(*) from public.candidates) <> 0
-    or (select count(*) from public.notes) <> 0
-    or (select count(*) from public.applications) <> 0
-    or (select count(*) from public.notifications) <> 0
-    or (select count(*) from public.shortlists) <> 0
-  then
-    raise exception 'FAIL: anon read private rows!';
-  end if;
+  foreach v_tbl in array array[
+    'candidates', 'notes', 'applications', 'notifications',
+    'shortlists', 'interviews', 'outbox_events', 'audit_logs', 'deletion_requests',
+    'pipeline_stages'
+  ] loop
+    v_blocked := false;
+    begin
+      execute format('select count(*) from public.%I', v_tbl) into v_row_count;
+      if v_row_count = 0 then
+        v_blocked := true;
+      end if;
+    exception
+      when insufficient_privilege then
+        v_blocked := true;
+    end;
+    if not v_blocked then
+      raise exception 'FAIL: anon read private rows from %!', v_tbl;
+    end if;
+  end loop;
 
-  if (select count(*) from public.pipeline_stages) < 9 then
-    raise exception 'FAIL: anon could not read pipeline_stages metadata!';
-  end if;
-
+  v_blocked := false;
   begin
     perform public.move_application_stage('aaaaaaaa-0000-0000-0000-000000000040', 'screened', 1, 'should fail');
   exception
@@ -144,6 +159,10 @@ declare
   v_updated integer;
   v_blocked boolean := false;
 begin
+  if (select count(*) from public.pipeline_stages) < 9 then
+    raise exception 'FAIL: authenticated recruiter could not read pipeline_stages metadata!';
+  end if;
+
   if (select count(*) from public.candidates where agency_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb') <> 0
     or (select count(*) from public.applications where agency_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb') <> 0
     or (select count(*) from public.notes where agency_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb') <> 0
@@ -174,12 +193,59 @@ begin
   if not v_blocked then
     raise exception 'FAIL: Recruiter A moved Agency B application!';
   end if;
-  raise notice 'PASS: Recruiter A strictly isolated from Agency B';
+
+  -- Migration 0010: cross-tenant FK insert/update checks for interviews & deletion_requests
+  v_blocked := false;
+  begin
+    insert into public.interviews (agency_id, application_id, scheduled_at, mode)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'bbbbbbbb-0000-0000-0000-000000000040', now() + interval '1 day', 'video');
+  exception
+    when insufficient_privilege then
+      v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: Recruiter A inserted interview referencing Agency B application!';
+  end if;
+
+  insert into public.interviews (agency_id, application_id, scheduled_at, mode)
+  values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'aaaaaaaa-0000-0000-0000-000000000040', now() + interval '1 day', 'video');
+
+  v_blocked := false;
+  begin
+    update public.interviews
+    set application_id = 'bbbbbbbb-0000-0000-0000-000000000040'
+    where application_id = 'aaaaaaaa-0000-0000-0000-000000000040';
+  exception
+    when insufficient_privilege then
+      v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: Recruiter A updated interview to point at Agency B application!';
+  end if;
+
+  v_blocked := false;
+  begin
+    insert into public.deletion_requests (agency_id, candidate_id, reason)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'bbbbbbbb-0000-0000-0000-000000000030', 'cross-tenant');
+  exception
+    when insufficient_privilege then
+      v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: Recruiter A inserted deletion_request referencing Agency B candidate!';
+  end if;
+
+  insert into public.deletion_requests (agency_id, candidate_id, reason)
+  values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'aaaaaaaa-0000-0000-0000-000000000030', 'valid');
+
+  raise notice 'PASS: Recruiter A strictly isolated from Agency B (incl. 0010 FK checks)';
 end $$;
 
 -- 7. Candidate A MUST see ONLY own profile/application/consent (0 Candidate B rows, 0 private notes)
 select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111102","role":"authenticated"}', true);
 do $$
+declare
+  v_blocked boolean := false;
 begin
   if (select count(*) from public.candidates) <> 1
     or (select id from public.candidates limit 1) <> 'aaaaaaaa-0000-0000-0000-000000000030'
@@ -197,11 +263,41 @@ begin
     or (select count(*) from public.stage_history) <> 0
     or (select count(*) from public.shortlists) <> 0
     or (select count(*) from public.notifications) <> 0
+    or (select count(*) from public.outbox_events) <> 0
+    or (select count(*) from public.audit_logs) <> 0
   then
     raise exception 'FAIL: Candidate A accessed internal recruiter tables!';
   end if;
 
-  raise notice 'PASS: Candidate A strictly isolated to own records';
+  -- Candidate cannot forge another agency_id on deletion_requests
+  begin
+    insert into public.deletion_requests (agency_id, candidate_id, reason)
+    values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'aaaaaaaa-0000-0000-0000-000000000030', 'forged-agency');
+  exception
+    when insufficient_privilege then
+      v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: Candidate A forged Agency B agency_id on deletion_requests!';
+  end if;
+
+  insert into public.deletion_requests (agency_id, candidate_id, reason)
+  values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'aaaaaaaa-0000-0000-0000-000000000030', 'valid-self');
+
+  -- Candidate cannot insert into recruiter-owned outbox_events
+  v_blocked := false;
+  begin
+    insert into public.outbox_events (agency_id, event_type, aggregate_type, aggregate_id)
+    values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'resume.uploaded', 'candidate', 'aaaaaaaa-0000-0000-0000-000000000030');
+  exception
+    when insufficient_privilege then
+      v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: Candidate A inserted into outbox_events!';
+  end if;
+
+  raise notice 'PASS: Candidate A strictly isolated to own records (incl. 0010 & outbox checks)';
 end $$;
 
 reset role;

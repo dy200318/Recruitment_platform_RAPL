@@ -39,6 +39,22 @@ function escapeHtml(value: string): string {
 }
 
 /**
+ * Builds an absolute app URL from server-controlled APP_BASE_URL when valid,
+ * falling back to a clean relative internal path (never accepts caller input).
+ */
+export function resolveAppUrl(
+  internalPath: string,
+  appBaseUrl: string | undefined = process.env.APP_BASE_URL,
+): string {
+  const safePath = internalPath.startsWith("/") ? internalPath : "/dashboard";
+  const base = appBaseUrl?.trim().replace(/\/+$/, "") ?? "";
+  if (base && /^https?:\/\//i.test(base)) {
+    return `${base}${safePath}`;
+  }
+  return safePath;
+}
+
+/**
  * Builds the client shortlist email payload.
  * Never includes private candidate contact details, expected pay, or internal notes.
  */

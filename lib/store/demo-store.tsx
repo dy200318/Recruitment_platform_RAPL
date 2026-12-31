@@ -1609,7 +1609,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
       try {
         await ensureCandidateProfileLive(token, { consentVersion });
-        await refreshLiveData();
+        await refreshLiveData({ silent: true });
         return { ok: true };
       } catch (err) {
         return {

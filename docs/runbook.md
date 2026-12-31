@@ -21,7 +21,7 @@
 
 ## 3. Manual Security Toggles Required in Dashboards
 
-1. **Supabase Auth → Security:** enable **Leaked Password Protection** (HaveIBeenPwned check).
+1. **Supabase Auth → Sign In / Providers → Email:** **Leaked Password Protection** (HaveIBeenPwned check) is **deferred until Pro plan** (gated by Supabase to Pro Plans and up; current login flows are passwordless Google OAuth + Magic Link). As defense-in-depth on Free, set a strong minimum password length (`12+`).
 2. **Supabase Auth → MFA:** require TOTP MFA for all `admin` and `lead` recruiter accounts before real candidate data enters production.
 3. **Secrets rotation:** rotate `SERVICE_ROLE_KEY`, `RESEND_API_KEY`, and `LLM_API_KEY` immediately on suspected exposure; never prefix any secret with `NEXT_PUBLIC_`.
 
@@ -32,9 +32,10 @@
 pnpm run lint
 pnpm exec tsc --noEmit
 pnpm test
+pnpm run test:e2e
 
-# HTTP smoke check against any deployed URL
-node scripts/smoke-check.mjs https://recruitment-platform-rapl.onrender.com
+# HTTP smoke check against any deployed URL (--stage-b verifies headers + /api/v1/jobs/)
+node scripts/smoke-check.mjs https://recruitment-platform-rapl.onrender.com --stage-b
 
 # Baseline k6 load check (staging / approved target only; requires k6 binary)
 # $env:BASE_URL="https://recruitment-platform-rapl.onrender.com"; k6 run tests/load/baseline.k6.js
@@ -50,7 +51,7 @@ node scripts/smoke-check.mjs https://recruitment-platform-rapl.onrender.com
 ## 5. Rollback & Recovery Procedure
 
 - **App rollback (Render):** open Render dashboard → *Events / Deploys* → redeploy previous green commit (`ca9745f`, `7a283f9`, etc.).
-- **Schema rollback discipline:** keep all migrations **backward-compatible and additive** (`0001`–`0004`). Fix forward via a new migration rather than dropping columns in place during traffic.
+- **Schema rollback discipline:** keep all migrations **backward-compatible and additive** (`0001`–`0010`). Fix forward via a new migration rather than dropping columns in place during traffic.
 - **Database restore drill (monthly before production):**
   1. Restore latest Supabase backup/PITR snapshot to a **separate staging project**.
   2. Run [`supabase/tests/rls_checklist.sql`](../supabase/tests/rls_checklist.sql) against the restored instance.

@@ -278,3 +278,20 @@
 - **Low / Polish:**
   - Fixed literal backticks in `admin-view.tsx` (`<code>outbox_events</code>`), stored `{ hasReason }` instead of free-text `reason` in `outbox_events.payload`, excluded exited stages from active `interviewsCount` (`lib/rules/analytics.ts` + `reports-view.tsx` copy), and added `Reports →` link in `components/shell/help-fab.tsx`
 - **Verified (local, uncommitted):** `pnpm run lint` (0 errors/warnings), `pnpm exec tsc --noEmit` (0 errors), `pnpm test` (**14/14 files, 69/69 tests**), Stage B build (**57/57 + 13 API routes**), Stage A export (**49/49**), and `pnpm run test:e2e` (**6/6 passed in 8.3s**)
+
+## 31 Dec 2026 — Phase 18 (Repo Hygiene, Docs Sync & RLS Checklist Upgrade)
+- **Done (held locally — not pushed/deployed):**
+  - Migrated `pnpm run lint` from deprecated `next lint` to direct ESLint CLI via [`scripts/run-lint.mjs`](./scripts/run-lint.mjs) + [`.eslintignore`](./.eslintignore) (`--max-warnings=0`, zero extra deps; note `ESLintRCWarning` remains until Next.js 16 ships native flat config in `eslint-config-next`)
+  - Updated [`docs/stage-b-activation.md`](./docs/stage-b-activation.md) to list all migrations (`0001`–`0010`), `get_open_job_by_slug` / `apply_to_open_job` API behavior, Resend env vars, and `0011` example numbering
+  - Updated [`docs/runbook.md`](./docs/runbook.md) to mark **Leaked Password Protection** deferred to Supabase **Pro plan+** (confirmed blocked on Free plan via dashboard toast; app uses passwordless Google OAuth + Magic Link), add `pnpm run test:e2e` & `--stage-b` smoke-check flag, and update migration range to `0001`–`0010`
+  - Upgraded [`supabase/tests/rls_checklist.sql`](./supabase/tests/rls_checklist.sql) to verify **18/18** RLS tables, **3/3** append-only triggers, `0007` revoked `anon` table grants (catching stale `SELECT COUNT(*)` expectations on `candidates`..`pipeline_stages`), `0010` cross-tenant `interviews` / `deletion_requests` FK checks, and candidate `outbox_events` insert block — **passed live on `duetwiflvuanturnegxt` (`FULL_RLS_CHECKLIST_PASSED`, `BEGIN ... ROLLBACK`)**
+  - **Verified locally:** `pnpm run lint` (exit 0, `--max-warnings=0`), `pnpm exec tsc --noEmit` (exit 0), `pnpm test` (**14/14 files, 69/69 tests**)
+
+## 31 Dec 2026 — Phase 19 (Outbox Event Processor, Email URL Fix & Audit Warning Hygiene)
+- **Done (held locally — not pushed/deployed):**
+  - Added `resolveAppUrl()` in [`lib/services/email.ts`](./lib/services/email.ts) and updated both shortlist decision routes ([`v1/shortlists/[token]/decisions/route.ts`](./templates/stage-b-api/v1/shortlists/%5Btoken%5D/decisions/route.ts), [`shortlists/decisions/route.ts`](./templates/stage-b-api/shortlists/decisions/route.ts)) to emit absolute clickable links from server-controlled `APP_BASE_URL`
+  - Added warning toast on failed `analytics.export_csv` audit logging in [`components/reports/reports-view.tsx`](./components/reports/reports-view.tsx) and switched `ensureCandidateSelfProfile` refresh to `{ silent: true }` in [`lib/store/demo-store.tsx`](./lib/store/demo-store.tsx)
+  - Built server-only [`lib/services/outbox-processor.ts`](./lib/services/outbox-processor.ts) (constant-time `verifyOutboxSecret`, HTML-escaped metadata-only `buildOutboxAlertEmail`, optimistic claim preventing concurrent double-processing, redacted error retry, and `dead_letter` transition at `max_attempts`) + secret-gated [`POST /api/v1/internal/outbox/process`](./templates/stage-b-api/v1/internal/outbox/process/route.ts) (`503` when secret unset, `401` on mismatch)
+  - Documented `OUTBOX_PROCESSOR_SECRET` in [`.env.example`](./.env.example) and [`docs/stage-b-activation.md`](./docs/stage-b-activation.md)
+  - Added [`tests/phase19-outbox-processor.test.ts`](./tests/phase19-outbox-processor.test.ts) (8 tests)
+  - **Verified locally (uncommitted):** `pnpm run lint` (exit 0), `pnpm exec tsc --noEmit` (exit 0), `pnpm test` (**15/15 files, 77/77 tests**), Stage B build (**58/58 static pages + 14 API routes**), Stage A export (**49/49 static pages**), and `pnpm run test:e2e` (**6/6 passed in 7.0s**)

@@ -120,7 +120,14 @@ export function ReportsView() {
           resourceType: "report",
           resourceId: selectedJobId,
           metadata: { rowCount: jobRows.length },
-        }).catch(() => {});
+        }).catch(() => {
+          pushToast({
+            title: "Audit log warning",
+            description:
+              "CSV exported, but analytics.export_csv could not be recorded in audit_logs.",
+            variant: "warning",
+          });
+        });
       }
     }
 

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { handleSubmitShortlistDecisions } from "@/lib/server/handlers";
+import { resolveAppUrl } from "@/lib/services/email";
 import {
   apiError,
   apiJson,
@@ -34,7 +35,7 @@ export async function POST(
       recruiterName: "Recruiter",
       clientContactName: String(body.clientContactName ?? "Client reviewer").slice(0, 120),
       jobTitle: String(body.jobTitle ?? "Shortlist").slice(0, 160),
-      boardUrl: "/dashboard",
+      boardUrl: resolveAppUrl("/dashboard"),
     });
 
     if (!result.ok) {
