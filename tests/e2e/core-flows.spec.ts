@@ -64,6 +64,12 @@ test.describe("Right Advisors — Stage A core E2E flows", () => {
     await expect(
       page.getByRole("status").filter({ hasText: /Feedback saved/i }),
     ).toBeVisible();
+
+    // Open notifications bell, verify decision alert exists, and clear queue.
+    await page.getByRole("button", { name: /Notifications/i }).click();
+    await expect(page.getByRole("button", { name: "Clear all" })).toBeVisible();
+    await page.getByRole("button", { name: "Clear all" }).click();
+    await expect(page.getByText("No updates yet")).toBeVisible();
   });
 
   test("candidate portal gates sign-in on consent, rejects invalid file, and saves profile", async ({

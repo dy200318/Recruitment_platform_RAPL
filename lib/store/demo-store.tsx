@@ -32,6 +32,7 @@ import {
   applyToJobLive,
   applyToOpenJobRpcLive,
   cancelActiveInterviewsLive,
+  clearNotificationsLive,
   confirmResumeLive,
   createCandidateLive,
   createInterviewRecordLive,
@@ -205,6 +206,7 @@ interface DemoStoreValue {
   notifications: RecruiterNotification[];
   markNotificationRead: (id: string) => void;
   markAllNotificationsRead: () => void;
+  clearAllNotifications: () => void;
   toasts: ToastMessage[];
   pushToast: (toast: Omit<ToastMessage, "id">) => void;
   dismissToast: (id: string) => void;
@@ -827,6 +829,45 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }).catch(() => {});
     }
   }, [isLiveSupabase, liveMeta?.agencyId, liveMeta?.currentRecruiterId, db.candidates]);
+
+  const clearAllNotifications = useCallback(() => {
+    const previous = notifications;
+    if (previous.length === 0) return;
+    setNotifications([]);
+    if (isLiveSupabase) {
+      const token = getAccessToken();
+      if (!token) return;
+      const candidateId = !liveMeta?.currentRecruiterId
+        ? db.candidates[0]?.id
+        : undefined;
+      void clearNotificationsLive(token, {
+        agencyId: liveMeta?.agencyId,
+        candidateId,
+      }).catch((err) => {
+        setNotifications(previous);
+        pushToast({
+          title: "Could not clear notifications",
+          description:
+            err instanceof Error ? err.message : "Delete failed in Supabase.",
+          variant: "error",
+        });
+      });
+    }
+    pushToast({
+      title: "Notifications cleared",
+      description: isLiveSupabase
+        ? "Cleared from your notification queue."
+        : "Cleared in memory for this session.",
+      variant: "default",
+    });
+  }, [
+    notifications,
+    isLiveSupabase,
+    liveMeta?.agencyId,
+    liveMeta?.currentRecruiterId,
+    db.candidates,
+    pushToast,
+  ]);
 
   const addNote = useCallback(
     (applicationId: string, body: string) => {
@@ -1719,6 +1760,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       notifications,
       markNotificationRead,
       markAllNotificationsRead,
+      clearAllNotifications,
       toasts,
       pushToast,
       dismissToast,
@@ -1761,6 +1803,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       notifications,
       markNotificationRead,
       markAllNotificationsRead,
+      clearAllNotifications,
       toasts,
       pushToast,
       dismissToast,

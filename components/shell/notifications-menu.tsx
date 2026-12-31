@@ -8,13 +8,19 @@ import {
   CheckCheck,
   ThumbsDown,
   ThumbsUp,
+  Trash2,
 } from "lucide-react";
 import { useDemoStore } from "@/lib/store/demo-store";
 import { cn, formatDateTime } from "@/lib/utils";
 
 export function NotificationsMenu() {
-  const { role, notifications, markNotificationRead, markAllNotificationsRead } =
-    useDemoStore();
+  const {
+    role,
+    notifications,
+    markNotificationRead,
+    markAllNotificationsRead,
+    clearAllNotifications,
+  } = useDemoStore();
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -87,16 +93,28 @@ export function NotificationsMenu() {
                 </span>
               ) : null}
             </div>
-            {unreadCount > 0 ? (
-              <button
-                type="button"
-                onClick={markAllNotificationsRead}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-teal hover:underline"
-              >
-                <CheckCheck className="h-3.5 w-3.5" />
-                Mark all read
-              </button>
-            ) : null}
+            <div className="flex items-center gap-2.5">
+              {unreadCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={markAllNotificationsRead}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-teal hover:underline"
+                >
+                  <CheckCheck className="h-3.5 w-3.5" />
+                  Mark all read
+                </button>
+              ) : null}
+              {notifications.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={clearAllNotifications}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-rose-600 hover:underline"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Clear all
+                </button>
+              ) : null}
+            </div>
           </div>
 
           <div className="max-h-[26rem] overflow-y-auto divide-y divide-slate-100">

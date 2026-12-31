@@ -138,6 +138,24 @@ async function sbPatch<T>(
   return parseSupabaseResponseBody<T>(res);
 }
 
+async function sbDelete<T = void>(
+  path: string,
+  accessToken: string,
+  prefer = "return=minimal",
+): Promise<T> {
+  const { baseUrl, headers } = getHeaders(accessToken, { Prefer: prefer });
+  const res = await fetch(`${baseUrl}/rest/v1/${path}`, {
+    method: "DELETE",
+    headers,
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Supabase DELETE ${path} failed (${res.status}): ${body}`);
+  }
+  return parseSupabaseResponseBody<T>(res);
+}
+
 interface DbRecruiter {
   id: string;
   agency_id: string;
@@ -584,6 +602,19 @@ export async function markAllNotificationsReadLive(
     accessToken,
     "return=minimal",
   );
+}
+
+export async function clearNotificationsLive(
+  accessToken: string,
+  scope: { agencyId?: string; candidateId?: string },
+) {
+  const filter = scope.candidateId
+    ? `recipient_candidate_id=eq.${encodeURIComponent(scope.candidateId)}`
+    : scope.agencyId
+      ? `agency_id=eq.${encodeURIComponent(scope.agencyId)}&recipient_candidate_id=is.null`
+      : null;
+  if (!filter) return;
+  return sbDelete(`notifications?${filter}`, accessToken, "return=minimal");
 }
 
 export async function insertNotificationLive(
