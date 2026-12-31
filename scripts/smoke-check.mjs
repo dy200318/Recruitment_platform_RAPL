@@ -13,6 +13,7 @@ const routes = [
   "/dashboard/",
   "/jobs/",
   "/candidates/",
+  "/reports/",
   "/portal/",
   "/portal/login/",
   "/login/",

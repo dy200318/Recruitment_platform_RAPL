@@ -53,7 +53,7 @@ paths:
     get:
       tags: [Candidates]
       summary: Read authenticated candidate's own profile
-      x-status: planned-phase-2
+      x-status: template-exists
       responses:
         "200":
           description: Candidate profile
@@ -64,7 +64,7 @@ paths:
     patch:
       tags: [Candidates]
       summary: Update authenticated candidate's profile & confirm parsed fields
-      x-status: planned-phase-2
+      x-status: template-exists
       requestBody:
         required: true
         content:
@@ -127,7 +127,7 @@ paths:
     get:
       tags: [Jobs]
       summary: Search published jobs with cursor pagination
-      x-status: planned-phase-3
+      x-status: template-exists
       security: []
       parameters:
         - { name: q, in: query, schema: { type: string } }
@@ -150,7 +150,7 @@ paths:
     get:
       tags: [Jobs]
       summary: Fetch single job details
-      x-status: planned-phase-3
+      x-status: template-exists
       security: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -166,7 +166,7 @@ paths:
     post:
       tags: [Applications]
       summary: Submit candidate application (unique per job/candidate + idempotency key)
-      x-status: planned-phase-3
+      x-status: template-exists
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
         - name: Idempotency-Key
@@ -189,7 +189,7 @@ paths:
     get:
       tags: [Applications]
       summary: List the authenticated candidate's applications and current stages
-      x-status: planned-phase-3
+      x-status: template-exists
       responses:
         "200": { description: Candidate applications }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -270,7 +270,7 @@ paths:
     get:
       tags: [Organisations]
       summary: Search eligible candidates within tenant scope (FTS + filters)
-      x-status: planned-phase-3
+      x-status: template-exists
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: q, in: query, schema: { type: string } }
@@ -284,10 +284,22 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
 
   /interviews:
+    get:
+      tags: [Interviews]
+      summary: List tenant-scoped interview records (recruiter only)
+      x-status: template-exists
+      parameters:
+        - { name: applicationId, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [scheduled, completed, cancelled] } }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: Interview records }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: Recruiter account required }
     post:
       tags: [Interviews]
       summary: Schedule an interview round for an application
-      x-status: planned-phase-3
+      x-status: template-exists
       requestBody:
         required: true
         content:

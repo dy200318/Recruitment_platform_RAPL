@@ -28,9 +28,12 @@ All route wrappers are already written and typechecked in `templates/stage-b-api
   - `PATCH /api/v1/applications/[id]/status` → `handleMoveStage`
   - `POST /api/v1/resumes/upload-url` → `handleResumeUploadCheck` + signed URL
   - `POST /api/v1/shortlists/[token]/decisions` → `handleSubmitShortlistDecisions`
-  - `POST /api/v1/interviews` → `validateInterviewSchedule` + `public.interviews` insert
+  - `GET` / `POST /api/v1/interviews` → list tenant interviews / `validateInterviewSchedule` + `public.interviews` insert + `applications.interview_at` sync + `outbox_events` enqueue
   - `GET /api/v1/jobs` → `listOpenJobsRemote`
+  - `GET /api/v1/jobs/[id]` → single open job detail (`404` when closed/missing)
   - `POST /api/v1/jobs/[id]/applications` → authenticated candidate apply (`Idempotency-Key` + `UNIQUE (job_id, candidate_id)`)
+  - `GET /api/v1/applications/me` → authenticated candidate's own applications (`list_my_applications`)
+  - `GET /api/v1/organisations/[id]/candidates` → recruiter-only tenant-checked candidate search
   - `GET` / `PATCH /api/v1/candidates/me` → self-only profile read/update (field whitelisted)
 - **Backward-compatible pilot aliases:**
   - `applications/move/route.ts`

@@ -96,7 +96,14 @@ export function HelpFab() {
                   </span>
                 </li>
               </ul>
-              <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-2.5 text-xs">
+              <div className="mt-3 flex flex-wrap gap-3 border-t border-slate-100 pt-2.5 text-xs">
+                <Link
+                  href="/reports"
+                  onClick={() => setOpen(false)}
+                  className="font-semibold text-brand-navy hover:underline"
+                >
+                  Reports →
+                </Link>
                 <Link
                   href="/admin"
                   onClick={() => setOpen(false)}

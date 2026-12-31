@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   Briefcase,
   LayoutDashboard,
   LogIn,
@@ -127,6 +128,14 @@ export function Sidebar({
       icon: UserRound,
       match: pathname.startsWith("/portal"),
       roles: ["recruiter", "candidate"],
+      show: true,
+    },
+    {
+      label: "Reports & Analytics",
+      href: "/reports",
+      icon: BarChart3,
+      match: pathname.startsWith("/reports"),
+      roles: ["recruiter"],
       show: true,
     },
     {

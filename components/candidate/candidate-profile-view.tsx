@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -34,6 +34,11 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { createSignedResumeUrlRemote } from "@/lib/data/supabase";
+import {
+  fetchInterviewsForApplicationLive,
+  type DbInterview,
+} from "@/lib/data/supabase/live-db";
+import { formatInterviewModeLabel } from "@/lib/rules/outbox";
 import { ALL_STAGES, STAGE_META, getAllowedTargets } from "@/lib/rules/stages";
 import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
 import type { Stage } from "@/lib/types";
@@ -61,6 +66,19 @@ interface CandidateProfileViewProps {
   compact?: boolean;
 }
 
+function getTomorrowIstDate(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(Date.now() + 86_400_000));
+  const y = parts.find((p) => p.type === "year")?.value ?? "2027";
+  const m = parts.find((p) => p.type === "month")?.value ?? "01";
+  const d = parts.find((p) => p.type === "day")?.value ?? "01";
+  return `${y}-${m}-${d}`;
+}
+
 export function CandidateProfileView({
   candidateId,
   compact = false,
@@ -68,6 +86,7 @@ export function CandidateProfileView({
   const {
     db,
     isLiveSupabase,
+    liveStatus,
     addNote,
     moveStage,
     scheduleInterview,
@@ -77,11 +96,16 @@ export function CandidateProfileView({
   } = useDemoStore();
   const [noteText, setNoteText] = useState("");
   const [showSchedule, setShowSchedule] = useState(false);
-  const [interviewDate, setInterviewDate] = useState("2026-12-30");
+  const [interviewDate, setInterviewDate] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<string>("13:30");
+
+  useEffect(() => {
+    setInterviewDate((prev) => prev || getTomorrowIstDate());
+  }, []);
   const [interviewMode, setInterviewMode] = useState<"video" | "phone" | "onsite">("video");
   const [meetingUrl, setMeetingUrl] = useState("");
   const [scheduling, setScheduling] = useState(false);
+  const [liveInterviews, setLiveInterviews] = useState<DbInterview[]>([]);
 
   const candidate = db.candidates.find((c) => c.id === candidateId);
   const application = db.applications.find((a) => a.candidateId === candidateId);
@@ -89,6 +113,28 @@ export function CandidateProfileView({
     ? db.jobs.find((j) => j.id === application.jobId)
     : undefined;
   const client = job ? db.clients.find((c) => c.id === job.clientId) : undefined;
+
+  const loadInterviews = useCallback(async () => {
+    if (!isLiveSupabase || liveStatus !== "connected" || !application) {
+      setLiveInterviews([]);
+      return;
+    }
+    const token =
+      typeof window !== "undefined"
+        ? window.localStorage.getItem(LIVE_TOKEN_KEY)
+        : null;
+    if (!token) return;
+    try {
+      const rows = await fetchInterviewsForApplicationLive(token, application.id);
+      setLiveInterviews(rows);
+    } catch {
+      // Non-blocking fallback: application.interviewAt badge still displays.
+    }
+  }, [isLiveSupabase, liveStatus, application]);
+
+  useEffect(() => {
+    void loadInterviews();
+  }, [loadInterviews]);
 
   const timelineItems = useMemo(() => {
     if (!application) return [];
@@ -156,7 +202,9 @@ export function CandidateProfileView({
     });
   };
 
-  const computedSlotIso = `${interviewDate}T${selectedSlot}:00+05:30`;
+  const computedSlotIso = interviewDate
+    ? `${interviewDate}T${selectedSlot}:00+05:30`
+    : "";
 
   const handleScheduleInterview = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -176,7 +224,11 @@ export function CandidateProfileView({
     const slotLabel =
       INTERVIEW_SLOTS.find((s) => s.id === selectedSlot)?.label ?? selectedSlot;
     const note = `Interview scheduled (${interviewMode}, ${slotLabel} IST)${cleanUrl ? ` — ${cleanUrl}` : ""}`;
-    const res = await scheduleInterview(application.id, computedSlotIso, note);
+    const res = await scheduleInterview(application.id, computedSlotIso, note, {
+      mode: interviewMode,
+      durationMinutes: 30,
+      meetingUrl: cleanUrl || undefined,
+    });
     setScheduling(false);
 
     if (!res.ok) {
@@ -190,6 +242,7 @@ export function CandidateProfileView({
 
     setShowSchedule(false);
     setMeetingUrl("");
+    void loadInterviews();
   };
 
   const handleCancelInterview = async () => {
@@ -206,6 +259,7 @@ export function CandidateProfileView({
       return;
     }
     setShowSchedule(false);
+    void loadInterviews();
   };
 
   const handleStageChange = (nextStage: Stage) => {
@@ -473,6 +527,52 @@ export function CandidateProfileView({
                   {application.interviewAt ? "Reschedule" : "Schedule interview"}
                 </Button>
               </div>
+
+              {liveInterviews.length > 0 ? (
+                <div className="space-y-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5 text-xs">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                    Interview records ({liveInterviews.length})
+                  </p>
+                  {liveInterviews.slice(0, 3).map((iv) => (
+                    <div
+                      key={iv.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-1.5"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge
+                          variant={
+                            iv.status === "scheduled"
+                              ? "accent"
+                              : iv.status === "completed"
+                                ? "success"
+                                : "secondary"
+                          }
+                          className="capitalize text-[10px]"
+                        >
+                          {iv.status}
+                        </Badge>
+                        <span className="font-medium text-slate-800">
+                          {formatDateTime(iv.scheduled_at)}
+                        </span>
+                        <span className="text-slate-500">
+                          {formatInterviewModeLabel(iv.mode)} • {iv.duration_minutes}m
+                        </span>
+                      </div>
+                      {iv.meeting_url && /^https?:\/\//i.test(iv.meeting_url) ? (
+                        <a
+                          href={iv.meeting_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-medium text-brand-sky hover:underline"
+                        >
+                          Join link
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
 
               {showSchedule ? (() => {
                 const activeTileIso = application.interviewAt ?? computedSlotIso;

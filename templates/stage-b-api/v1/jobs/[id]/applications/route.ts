@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getAuthenticatedUser } from "@/lib/data/supabase/auth";
-import { getSupabaseConfig } from "@/lib/data/supabase/env";
+import { applyToOpenJobRpcLive } from "@/lib/data/supabase/live-db";
 import {
   apiError,
   apiJson,
@@ -38,103 +38,56 @@ export async function POST(
       ? parsed.data.resumeId.trim() || undefined
       : undefined;
 
-  const cfg = getSupabaseConfig();
-  if (!cfg.ok) {
-    return apiError(
-      `Supabase config missing: ${cfg.missing.join(", ")}`,
-      "CONFIG_ERROR",
-      500,
-    );
-  }
-
   const user = await getAuthenticatedUser(accessToken);
   if (!user) {
     return apiError("Invalid or expired session.", "UNAUTHORIZED", 401);
   }
 
-  const headers = {
-    "Content-Type": "application/json",
-    apikey: cfg.config.anonKey,
-    Authorization: `Bearer ${accessToken}`,
-  };
-
-  // Resolve candidate owned by authenticated user
-  const candRes = await fetch(
-    `${cfg.config.url}/rest/v1/candidates?auth_user_id=eq.${encodeURIComponent(user.id)}&select=id,agency_id,full_name&limit=1`,
-    { headers, cache: "no-store" },
-  );
-  if (!candRes.ok) {
-    return apiError("Could not resolve candidate profile.", "DB_ERROR", 502);
-  }
-  const candRows = (await candRes.json()) as {
-    id: string;
-    agency_id: string;
-    full_name: string;
-  }[];
-  const candidate = candRows[0];
-  if (!candidate) {
-    return apiError(
-      "Complete your candidate profile before applying.",
-      "CANDIDATE_NOT_FOUND",
-      404,
+  try {
+    const application = await applyToOpenJobRpcLive(
+      accessToken,
+      jobSlug,
+      resumeId,
     );
-  }
-
-  // Resolve target open job within tenant
-  const jobRes = await fetch(
-    `${cfg.config.url}/rest/v1/jobs?slug=eq.${encodeURIComponent(jobSlug)}&status=eq.open&select=id,agency_id&limit=1`,
-    { headers, cache: "no-store" },
-  );
-  if (!jobRes.ok) {
-    return apiError("Could not look up job.", "DB_ERROR", 502);
-  }
-  const jobRows = (await jobRes.json()) as { id: string; agency_id: string }[];
-  const job = jobRows[0];
-  if (!job) {
-    return apiError("Open job not found.", "NOT_FOUND", 404);
-  }
-
-  const appRes = await fetch(`${cfg.config.url}/rest/v1/applications`, {
-    method: "POST",
-    headers: { ...headers, Prefer: "return=representation" },
-    body: JSON.stringify({
-      agency_id: job.agency_id,
-      job_id: job.id,
-      candidate_id: candidate.id,
-      stage: "sourced",
-      ...(resumeId ? { resume_id: resumeId } : {}),
-    }),
-  });
-
-  if (appRes.status === 409) {
-    return apiError(
-      "Candidate has already applied to this job.",
-      "DUPLICATE_APPLICATION",
-      409,
+    return apiJson(
+      {
+        application,
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+      },
+      201,
     );
-  }
-  if (!appRes.ok) {
-    const errText = await appRes.text();
-    if (errText.includes("23505")) {
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Could not submit application.";
+    const lower = msg.toLowerCase();
+
+    if (lower.includes("23505") || lower.includes("duplicate")) {
       return apiError(
         "Candidate has already applied to this job.",
         "DUPLICATE_APPLICATION",
         409,
       );
     }
-    return apiError(
-      `Application failed (${appRes.status}): ${errText}`,
-      "DB_ERROR",
-      400,
-    );
+    if (lower.includes("all openings") && lower.includes("filled")) {
+      return apiError(
+        "All openings for this job have already been filled.",
+        "JOB_FILLED",
+        409,
+      );
+    }
+    if (lower.includes("complete your candidate profile")) {
+      return apiError(
+        "Complete your candidate profile before applying.",
+        "CANDIDATE_NOT_FOUND",
+        404,
+      );
+    }
+    if (lower.includes("open job not found") || lower.includes("already closed")) {
+      return apiError("Open job not found or already closed.", "NOT_FOUND", 404);
+    }
+    if (lower.includes("invalid resume reference")) {
+      return apiError("Invalid resume reference.", "VALIDATION_ERROR", 400);
+    }
+    return apiError(msg, "DB_ERROR", 400);
   }
-
-  const createdRows = (await appRes.json()) as Record<string, unknown>[];
-  return apiJson(
-    {
-      application: createdRows[0] ?? null,
-      ...(idempotencyKey ? { idempotencyKey } : {}),
-    },
-    201,
-  );
 }

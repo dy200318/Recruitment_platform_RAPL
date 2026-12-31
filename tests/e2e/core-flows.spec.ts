@@ -114,10 +114,23 @@ test.describe("Right Advisors — Stage A core E2E flows", () => {
     await page.goto("/candidates/");
     await expect(page.getByRole("heading").first()).toBeVisible();
 
-    // Admin governance logs demo deletion request.
+    // Admin governance logs demo deletion request and populates outbox queue.
     await page.goto("/admin/");
     await page.getByRole("button", { name: "Queue deletion request" }).click();
     await expect(page.getByText(/Deletion request logged/i)).toBeVisible();
+    await expect(page.getByText("privacy.deletion_requested")).toBeVisible();
+
+    // Reports & analytics renders funnel and supports mandate filter.
+    await page.goto("/reports/");
+    await expect(
+      page.getByRole("heading", { name: /Hiring funnel & mandate health/i }),
+    ).toBeVisible();
+    await expect(page.getByText(/Pipeline funnel & conversion/i)).toBeVisible();
+    await page.getByLabel("Filter report by mandate").selectOption("job-nursing-de");
+    await expect(
+      page.getByRole("link", { name: "Registered Nurse (GNM) — Germany" }),
+    ).toBeVisible();
+    await expect(page.getByText("Mandate fill progress (1)")).toBeVisible();
   });
 
   test("mobile viewport has no horizontal overflow on shortlist and portal", async ({

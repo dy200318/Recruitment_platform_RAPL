@@ -7,6 +7,7 @@ import type {
   Application,
   Candidate,
   Client,
+  InterviewMode,
   Job,
   NoteEntry,
   Recruiter,
@@ -18,6 +19,11 @@ import type {
   StageHistoryEntry,
 } from "@/lib/types";
 import type { MockDatabase } from "@/lib/data/mock";
+import {
+  buildOutboxEventInput,
+  type OutboxEventPayloadInput,
+  type OutboxEventStatus,
+} from "@/lib/rules/outbox";
 import { getSupabaseConfig } from "./env";
 import { getAuthenticatedUser } from "./auth";
 
@@ -852,6 +858,129 @@ export async function scheduleInterviewLive(
   );
 }
 
+export interface DbInterview {
+  id: string;
+  agency_id: string;
+  application_id: string;
+  scheduled_at: string;
+  duration_minutes: number;
+  mode: InterviewMode;
+  meeting_url: string;
+  interviewer_name: string;
+  status: "scheduled" | "completed" | "cancelled";
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function fetchInterviewsForApplicationLive(
+  accessToken: string,
+  applicationId: string,
+): Promise<DbInterview[]> {
+  return sbGet<DbInterview[]>(
+    `interviews?application_id=eq.${encodeURIComponent(applicationId)}&order=scheduled_at.desc&limit=20`,
+    accessToken,
+  );
+}
+
+export async function createInterviewRecordLive(
+  accessToken: string,
+  input: {
+    agencyId: string;
+    applicationId: string;
+    scheduledAtIso: string;
+    durationMinutes?: number;
+    mode?: InterviewMode;
+    meetingUrl?: string;
+    interviewerName?: string;
+    createdBy?: string | null;
+  },
+): Promise<DbInterview[]> {
+  return sbPost<DbInterview[]>(
+    "interviews",
+    {
+      agency_id: input.agencyId,
+      application_id: input.applicationId,
+      scheduled_at: input.scheduledAtIso,
+      duration_minutes: input.durationMinutes ?? 45,
+      mode: input.mode ?? "video",
+      meeting_url: input.meetingUrl?.trim() ?? "",
+      interviewer_name: input.interviewerName?.trim() ?? "",
+      status: "scheduled",
+      created_by: input.createdBy ?? null,
+    },
+    accessToken,
+  );
+}
+
+export async function cancelActiveInterviewsLive(
+  accessToken: string,
+  applicationId: string,
+): Promise<DbInterview[]> {
+  return sbPatch<DbInterview[]>(
+    `interviews?application_id=eq.${encodeURIComponent(applicationId)}&status=eq.scheduled`,
+    { status: "cancelled" },
+    accessToken,
+  );
+}
+
+export interface DbOutboxEvent {
+  id: string;
+  event_type: string;
+  aggregate_type: string;
+  aggregate_id: string;
+  idempotency_key: string | null;
+  payload: Record<string, unknown>;
+  status: OutboxEventStatus;
+  attempts: number;
+  max_attempts: number;
+  last_error: string | null;
+  created_at: string;
+  processed_at: string | null;
+}
+
+export async function fetchOutboxEventsLive(
+  accessToken: string,
+  limit = 50,
+): Promise<DbOutboxEvent[]> {
+  const safeLimit = Math.min(Math.max(Math.round(limit), 1), 100);
+  return sbGet<DbOutboxEvent[]>(
+    `outbox_events?order=created_at.desc&limit=${safeLimit}`,
+    accessToken,
+  );
+}
+
+export async function enqueueOutboxEventLive(
+  accessToken: string,
+  input: OutboxEventPayloadInput & { agencyId: string },
+): Promise<DbOutboxEvent[]> {
+  const normalized = buildOutboxEventInput(input);
+  return sbPost<DbOutboxEvent[]>(
+    "outbox_events",
+    {
+      agency_id: input.agencyId,
+      ...normalized,
+    },
+    accessToken,
+  );
+}
+
+export async function retryOutboxEventLive(
+  accessToken: string,
+  id: string,
+): Promise<DbOutboxEvent[]> {
+  return sbPatch<DbOutboxEvent[]>(
+    `outbox_events?id=eq.${encodeURIComponent(id)}&status=eq.dead_letter`,
+    {
+      status: "pending",
+      attempts: 0,
+      last_error: null,
+      processed_at: null,
+    },
+    accessToken,
+  );
+}
+
 export async function applyToJobLive(
   accessToken: string,
   input: {
@@ -913,21 +1042,39 @@ export interface DbDeletionRequest {
   resolved_by: string | null;
 }
 
+export async function fetchAuditLogsLive(
+  accessToken: string,
+  limit = 50,
+): Promise<DbAuditLog[]> {
+  const safeLimit = Math.min(Math.max(Math.round(limit), 1), 100);
+  return sbGet<DbAuditLog[]>(
+    `audit_logs?order=created_at.desc&limit=${safeLimit}`,
+    accessToken,
+  );
+}
+
+export async function fetchDeletionRequestsLive(
+  accessToken: string,
+  limit = 50,
+): Promise<DbDeletionRequest[]> {
+  const safeLimit = Math.min(Math.max(Math.round(limit), 1), 100);
+  return sbGet<DbDeletionRequest[]>(
+    `deletion_requests?order=requested_at.desc&limit=${safeLimit}`,
+    accessToken,
+  );
+}
+
 export async function fetchGovernanceRecordsLive(accessToken: string): Promise<{
   auditLogs: DbAuditLog[];
   deletionRequests: DbDeletionRequest[];
+  outboxEvents: DbOutboxEvent[];
 }> {
-  const [auditLogs, deletionRequests] = await Promise.all([
-    sbGet<DbAuditLog[]>(
-      "audit_logs?order=created_at.desc&limit=50",
-      accessToken,
-    ),
-    sbGet<DbDeletionRequest[]>(
-      "deletion_requests?order=requested_at.desc&limit=50",
-      accessToken,
-    ),
+  const [auditLogs, deletionRequests, outboxEvents] = await Promise.all([
+    fetchAuditLogsLive(accessToken),
+    fetchDeletionRequestsLive(accessToken),
+    fetchOutboxEventsLive(accessToken),
   ]);
-  return { auditLogs, deletionRequests };
+  return { auditLogs, deletionRequests, outboxEvents };
 }
 
 export async function insertAuditLogLive(

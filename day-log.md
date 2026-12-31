@@ -241,3 +241,40 @@
   - Enable **Leaked Password Protection** (confirmed disabled via Supabase security advisor) and **MFA (TOTP)** for `admin`/`lead` recruiters in Supabase Auth
   - Configure optional Render env vars (`RESEND_API_KEY`, `SMTP_FROM`, `SHORTLIST_ALERT_EMAIL`, `LLM_API_KEY`)
   - `k6` baseline run (`tests/load/baseline.k6.js`), monthly Supabase backup/restore drill, and stakeholder sign-off items in `docs/stage-b-scope.md` / `docs/prd.md`
+
+## 31 Dec 2026 — Phase 16 (Stage B Gap Closure: `interviews`, `outbox_events`, `/api/v1` Completion & OpenAPI Sync)
+**Done when:** Existing `0004` tables (`public.interviews`, `public.outbox_events`) wired end-to-end with zero new migrations, `/admin` renders outbox status & retry controls, missing `/api/v1` route templates added, `docs/openapi.yaml` synced, and lint/types/unit/both builds/E2E pass.
+
+- **Done:**
+  - Added pure helpers [`lib/rules/outbox.ts`](./lib/rules/outbox.ts) (`buildOutboxEventInput`, `summarizeOutboxStatuses`, `canRetryOutboxEvent`, `formatInterviewModeLabel`)
+  - Wired `public.interviews` end-to-end in [`lib/data/supabase/live-db.ts`](./lib/data/supabase/live-db.ts) (`fetchInterviewsForApplicationLive`, `createInterviewRecordLive`, `cancelActiveInterviewsLive`), [`lib/store/demo-store.tsx`](./lib/store/demo-store.tsx) (optional interview details param + live insert/cancel), and [`components/candidate/candidate-profile-view.tsx`](./components/candidate/candidate-profile-view.tsx) (compact interview records list with status/mode/duration/join link)
+  - Wired `public.outbox_events` end-to-end (`fetchOutboxEventsLive`, `enqueueOutboxEventLive`, `retryOutboxEventLive`), emitting idempotent events best-effort on `interview.scheduled`, `interview.cancelled`, `shortlist.created`, `resume.uploaded`, and `privacy.deletion_requested`
+  - Upgraded [`components/admin/admin-view.tsx`](./components/admin/admin-view.tsx) with a **Transactional outbox queue** card (status summary counts, attempt counts, `last_error`, and **Retry** action for `dead_letter` events)
+  - Completed `/api/v1` route templates: added `GET` to [`templates/stage-b-api/v1/interviews/route.ts`](./templates/stage-b-api/v1/interviews/route.ts) (+ `applications.interview_at` & outbox sync on `POST`), and added [`jobs/[id]/route.ts`](./templates/stage-b-api/v1/jobs/[id]/route.ts), [`applications/me/route.ts`](./templates/stage-b-api/v1/applications/me/route.ts), and tenant-checked [`organisations/[id]/candidates/route.ts`](./templates/stage-b-api/v1/organisations/[id]/candidates/route.ts)
+  - Synced [`docs/openapi.yaml`](./docs/openapi.yaml) (`x-status: template-exists` on all implemented endpoints + `GET /interviews`) and [`docs/stage-b-activation.md`](./docs/stage-b-activation.md)
+  - Added [`tests/phase16-stage-b-gaps.test.ts`](./tests/phase16-stage-b-gaps.test.ts) (6 tests) and asserted `privacy.deletion_requested` in [`tests/e2e/core-flows.spec.ts`](./tests/e2e/core-flows.spec.ts)
+  - **Verified (local, uncommitted — held for user review before deploy):** `pnpm run lint` (0 errors/warnings), `pnpm exec tsc --noEmit` (0 errors), `pnpm test` (**13/13 files, 64/64 tests**), Stage B server build (**56/56 static pages + 13 API routes**), Stage A static export (**48/48 static pages**), and `pnpm run test:e2e` (**6/6 passed in 11.5s**)
+
+## 31 Dec 2026 — Phase 17 (P1 Reports & Hiring Analytics Module `/reports`)
+**Done when:** Recruiter-guarded `/reports` view live in both Stage A mock and Stage B live modes with zero DB migrations, formula-safe audited CSV export, nav wiring, unit tests, and full CI/E2E checks green.
+
+- **Done:**
+  - Added pure analytics rules [`lib/rules/analytics.ts`](./lib/rules/analytics.ts) (`computeFunnelMetrics`, `computeAverageDaysInStage`, `computeRecruiterMetrics`, `computeJobFillProgress`, `buildAnalyticsCsv` reusing `escapeCsvCell`)
+  - Built [`components/reports/reports-view.tsx`](./components/reports/reports-view.tsx) & [`app/reports/page.tsx`](./app/reports/page.tsx) wrapped in `<RecruiterGuard>`: mandate filter, 4 KPI cards, cumulative pipeline funnel & step conversion bars, average days in stage with bottleneck badge, recruiter performance table, mandate fill progress table linking to `/jobs/[id]`, and audited **Export CSV** (`analytics.export_csv` in `audit_logs`)
+  - Added recruiter-only `Reports` links in [`components/shell/topbar.tsx`](./components/shell/topbar.tsx) and [`components/shell/sidebar.tsx`](./components/shell/sidebar.tsx), plus `/reports/` in [`scripts/smoke-check.mjs`](./scripts/smoke-check.mjs)
+  - Added [`tests/phase17-analytics.test.ts`](./tests/phase17-analytics.test.ts) (5 tests) and extended [`tests/e2e/core-flows.spec.ts`](./tests/e2e/core-flows.spec.ts) to test `/reports/` rendering and mandate filtering
+  - **Verified (local, uncommitted — held for user review before deploy):** `pnpm run lint` (0 errors/warnings), `pnpm exec tsc --noEmit` (0 errors), `pnpm test` (**14/14 files, 69/69 tests**), Stage B server build (**57/57 static pages + 13 API routes**), Stage A static export (**49/49 static pages**), and `pnpm run test:e2e` (**6/6 passed in 7.9s**)
+
+## 31 Dec 2026 — Phase 17.1 (Post-Review Severity Fixes)
+- **High:**
+  - Gated `resume.uploaded` outbox enqueueing on `Boolean(liveMeta.currentRecruiterId)` in `lib/store/demo-store.tsx` (prevents guaranteed RLS `42501` error on candidate uploads)
+  - Applied & verified [`supabase/migrations/0010_harden_cross_tenant_rls_and_job_slug.sql`](./supabase/migrations/0010_harden_cross_tenant_rls_and_job_slug.sql) on `duetwiflvuanturnegxt` (`harden_cross_tenant_rls_and_job_slug`): tightens cross-tenant `EXISTS` checks on `interviews_recruiter_insert`, `interviews_recruiter_update`, and `deletion_requests_insert`, and adds `get_open_job_by_slug(p_slug)` — passed **7/7** 2-agency negative/positive RLS checks (`BEGIN ... ROLLBACK`), `get_open_job_by_slug` returned the open job and `null` for closed/missing slugs, and security advisor clean except intentional `SECURITY DEFINER` RPCs + manual `auth_leaked_password_protection`
+  - Switched [`templates/stage-b-api/v1/jobs/[id]/applications/route.ts`](./templates/stage-b-api/v1/jobs/%5Bid%5D/applications/route.ts) to call `applyToOpenJobRpcLive` (enforces `joined_count < openings`, `resume_id` ownership, stage history, and notifications)
+- **Medium:**
+  - Cancelled prior active `scheduled` rows before inserting new rows on reschedule (`demo-store.tsx`), used interview row `id` for `idempotency_key` (`demo-store.tsx` + `interviews/route.ts`), switched `addNote` refresh to `{ silent: true }`
+  - Replaced hardcoded past interview date `"2026-12-30"` with dynamic tomorrow IST date in `components/candidate/candidate-profile-view.tsx`
+  - Added `getOpenJobBySlugRemote()` in `lib/data/supabase/index.ts` (uses `0010` RPC with `PGRST202`/404 fallback) and wired it into `templates/stage-b-api/v1/jobs/[id]/route.ts`
+  - Replaced silent `Promise.all` / empty `.catch(() => {})` failures with `Promise.allSettled` + inline banner (`admin-view.tsx`), warning toasts (`demo-store.tsx` / `admin-view.tsx`), and structured `logEvent("warn", ...)` (`interviews/route.ts`)
+- **Low / Polish:**
+  - Fixed literal backticks in `admin-view.tsx` (`<code>outbox_events</code>`), stored `{ hasReason }` instead of free-text `reason` in `outbox_events.payload`, excluded exited stages from active `interviewsCount` (`lib/rules/analytics.ts` + `reports-view.tsx` copy), and added `Reports →` link in `components/shell/help-fab.tsx`
+- **Verified (local, uncommitted):** `pnpm run lint` (0 errors/warnings), `pnpm exec tsc --noEmit` (0 errors), `pnpm test` (**14/14 files, 69/69 tests**), Stage B build (**57/57 + 13 API routes**), Stage A export (**49/49**), and `pnpm run test:e2e` (**6/6 passed in 8.3s**)

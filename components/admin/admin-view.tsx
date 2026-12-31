@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   Download,
   Loader2,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -21,12 +22,21 @@ import {
 import { Input } from "@/components/ui/input";
 import {
   createDeletionRequestLive,
-  fetchGovernanceRecordsLive,
+  enqueueOutboxEventLive,
+  fetchAuditLogsLive,
+  fetchDeletionRequestsLive,
+  fetchOutboxEventsLive,
   insertAuditLogLive,
+  retryOutboxEventLive,
   updateDeletionRequestStatusLive,
   type DbAuditLog,
   type DbDeletionRequest,
+  type DbOutboxEvent,
 } from "@/lib/data/supabase/live-db";
+import {
+  canRetryOutboxEvent,
+  summarizeOutboxStatuses,
+} from "@/lib/rules/outbox";
 import { buildCandidateDataExport } from "@/lib/rules/privacy";
 import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
 import { formatDateTime } from "@/lib/utils";
@@ -51,6 +61,11 @@ export function AdminView() {
   const [deletionRequests, setDeletionRequests] = useState<DbDeletionRequest[]>(
     [],
   );
+  const [outboxEvents, setOutboxEvents] = useState<DbOutboxEvent[]>([]);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [governanceWarning, setGovernanceWarning] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     if (!selectedCandidateId && db.candidates[0]?.id) {
@@ -67,12 +82,34 @@ export function AdminView() {
     if (!token) return;
 
     setLoadingRecords(true);
+    setGovernanceWarning(null);
     try {
-      const records = await fetchGovernanceRecordsLive(token);
-      setAuditLogs(records.auditLogs);
-      setDeletionRequests(records.deletionRequests);
-    } catch {
-      // Tables may be unavailable if accessed by a non-recruiter session.
+      const [auditRes, deletionRes, outboxRes] = await Promise.allSettled([
+        fetchAuditLogsLive(token),
+        fetchDeletionRequestsLive(token),
+        fetchOutboxEventsLive(token),
+      ]);
+      const failedSections: string[] = [];
+      if (auditRes.status === "fulfilled") {
+        setAuditLogs(auditRes.value);
+      } else {
+        failedSections.push("audit logs");
+      }
+      if (deletionRes.status === "fulfilled") {
+        setDeletionRequests(deletionRes.value);
+      } else {
+        failedSections.push("deletion requests");
+      }
+      if (outboxRes.status === "fulfilled") {
+        setOutboxEvents(outboxRes.value);
+      } else {
+        failedSections.push("outbox queue");
+      }
+      if (failedSections.length > 0) {
+        setGovernanceWarning(
+          `Could not load: ${failedSections.join(", ")}. Confirm you are signed in as a recruiter and migrations 0004+ are applied.`,
+        );
+      }
     } finally {
       setLoadingRecords(false);
     }
@@ -161,6 +198,23 @@ export function AdminView() {
         },
         ...prev,
       ]);
+      setOutboxEvents((prev) => [
+        {
+          id: `obx-${Date.now()}`,
+          event_type: "privacy.deletion_requested",
+          aggregate_type: "candidate",
+          aggregate_id: candidate.id,
+          idempotency_key: `privacy.deletion_requested:${candidate.id}:${Date.now()}`,
+          payload: { hasReason: Boolean(deletionReason.trim()) },
+          status: "pending",
+          attempts: 0,
+          max_attempts: 5,
+          last_error: null,
+          created_at: new Date().toISOString(),
+          processed_at: null,
+        },
+        ...prev,
+      ]);
       setDeletionReason("");
       pushToast({
         title: "Deletion request logged (demo)",
@@ -194,6 +248,21 @@ export function AdminView() {
         resourceType: "candidate",
         resourceId: candidate.id,
         metadata: { reason },
+      });
+      await enqueueOutboxEventLive(token, {
+        agencyId: liveAgencyId,
+        eventType: "privacy.deletion_requested",
+        aggregateType: "candidate",
+        aggregateId: candidate.id,
+        idempotencyKey: `privacy.deletion_requested:${candidate.id}:${Date.now()}`,
+        payload: { hasReason: Boolean(deletionReason.trim()) },
+      }).catch(() => {
+        pushToast({
+          title: "Outbox event not queued",
+          description:
+            "Deletion request recorded, but privacy.deletion_requested could not be added to outbox_events.",
+          variant: "warning",
+        });
       });
       setDeletionReason("");
       await loadGovernance();
@@ -373,6 +442,15 @@ export function AdminView() {
         </Card>
       </div>
 
+      {governanceWarning ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900"
+        >
+          {governanceWarning}
+        </div>
+      ) : null}
+
       {/* Privacy Export & Deletion Queue */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
@@ -539,6 +617,137 @@ export function AdminView() {
               </div>
             );
           })}
+        </CardContent>
+      </Card>
+
+      {/* Transactional outbox queue */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Transactional outbox queue ({outboxEvents.length})</CardTitle>
+            <CardDescription>
+              Async delivery events (interviews, shortlists, resume uploads, privacy requests) backed by{" "}
+              <code className="font-mono text-[11px]">outbox_events</code>.
+            </CardDescription>
+          </div>
+          {(() => {
+            const counts = summarizeOutboxStatuses(outboxEvents);
+            return (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <Badge variant="warning">Pending: {counts.pending}</Badge>
+                <Badge variant="accent">Processing: {counts.processing}</Badge>
+                <Badge variant="success">Completed: {counts.completed}</Badge>
+                <Badge
+                  variant={counts.dead_letter > 0 ? "destructive" : "secondary"}
+                >
+                  Dead letter: {counts.dead_letter}
+                </Badge>
+              </div>
+            );
+          })()}
+        </CardHeader>
+        <CardContent className="divide-y divide-border p-0">
+          {outboxEvents.length === 0 ? (
+            <p className="p-6 text-xs text-muted-foreground">
+              No outbox events queued yet. Schedule an interview, share a shortlist, upload a resume, or queue a deletion request to populate this queue.
+            </p>
+          ) : (
+            outboxEvents.map((ev) => (
+              <div
+                key={ev.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant={
+                        ev.status === "completed"
+                          ? "success"
+                          : ev.status === "dead_letter"
+                            ? "destructive"
+                            : ev.status === "processing"
+                              ? "accent"
+                              : "warning"
+                      }
+                      className="text-[10px]"
+                    >
+                      {ev.status}
+                    </Badge>
+                    <span className="font-mono font-semibold text-brand-navy">
+                      {ev.event_type}
+                    </span>
+                    <span className="text-slate-500">
+                      {ev.aggregate_type} ({ev.aggregate_id.slice(0, 12)})
+                    </span>
+                  </div>
+                  {ev.last_error ? (
+                    <p className="truncate text-[11px] text-rose-600">
+                      Last error: {ev.last_error}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="flex shrink-0 items-center gap-2.5 text-[11px] text-muted-foreground">
+                  <span className="font-tabular">
+                    {ev.attempts}/{ev.max_attempts} attempts
+                  </span>
+                  <span>{formatDateTime(ev.created_at)}</span>
+                  {canRetryOutboxEvent(ev.status) ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={retryingId === ev.id}
+                      onClick={() => {
+                        void (async () => {
+                          setRetryingId(ev.id);
+                          try {
+                            if (!isLiveSupabase) {
+                              setOutboxEvents((prev) =>
+                                prev.map((row) =>
+                                  row.id === ev.id
+                                    ? {
+                                        ...row,
+                                        status: "pending",
+                                        attempts: 0,
+                                        last_error: null,
+                                      }
+                                    : row,
+                                ),
+                              );
+                            } else {
+                              const token = getToken();
+                              if (!token) return;
+                              await retryOutboxEventLive(token, ev.id);
+                              await loadGovernance();
+                            }
+                            pushToast({
+                              title: "Outbox event re-queued",
+                              description: `${ev.event_type} reset to pending.`,
+                              variant: "success",
+                            });
+                          } catch (err) {
+                            pushToast({
+                              title: "Retry failed",
+                              description:
+                                err instanceof Error
+                                  ? err.message
+                                  : "Could not retry outbox event.",
+                              variant: "error",
+                            });
+                          } finally {
+                            setRetryingId(null);
+                          }
+                        })();
+                      }}
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      Retry
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ))
+          )}
         </CardContent>
       </Card>
 

@@ -171,6 +171,26 @@ export async function listOpenJobsRemote(params?: {
   });
 }
 
+export async function getOpenJobBySlugRemote(
+  slug: string,
+): Promise<PublicOpenJob | null> {
+  const cleanSlug = slug.trim();
+  if (!cleanSlug) return null;
+  try {
+    return await rpcRequest<PublicOpenJob | null>("get_open_job_by_slug", {
+      p_slug: cleanSlug,
+    });
+  } catch (err) {
+    // Graceful fallback before migration 0010 is applied on live Supabase.
+    const msg = err instanceof Error ? err.message : "";
+    if (msg.includes("PGRST202") || msg.includes("(404)")) {
+      const items = await listOpenJobsRemote({ limit: 100 });
+      return items.find((job) => job.id === cleanSlug) ?? null;
+    }
+    throw err;
+  }
+}
+
 export async function recordConsentRemote(input: ConsentRemoteInput) {
   const validation = validateConsentRecord({
     accepted: input.accepted,

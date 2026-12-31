@@ -31,10 +31,13 @@ import {
   addNoteLive,
   applyToJobLive,
   applyToOpenJobRpcLive,
+  cancelActiveInterviewsLive,
   confirmResumeLive,
   createCandidateLive,
+  createInterviewRecordLive,
   createJobLive,
   createShortlistLive,
+  enqueueOutboxEventLive,
   ensureCandidateProfileLive,
   fetchLiveDatabase,
   insertNotificationLive,
@@ -56,6 +59,7 @@ import type {
   Candidate,
   DashboardSummary,
   DemoRole,
+  InterviewMode,
   PipelineData,
   RecruiterNotification,
   Shortlist,
@@ -167,6 +171,12 @@ interface DemoStoreValue {
     applicationId: string,
     scheduledAtIso: string,
     summaryNote?: string,
+    details?: {
+      mode?: InterviewMode;
+      durationMinutes?: number;
+      meetingUrl?: string;
+      interviewerName?: string;
+    },
   ) => Promise<{ ok: boolean; error?: string }>;
   cancelInterview: (
     applicationId: string,
@@ -638,6 +648,24 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
                   );
                 }
               }
+              await enqueueOutboxEventLive(token, {
+                agencyId: liveMeta.agencyId,
+                eventType: "shortlist.created",
+                aggregateType: "shortlist",
+                aggregateId: shortlist.token,
+                idempotencyKey: `shortlist.created:${shortlist.token}`,
+                payload: {
+                  jobId,
+                  candidateCount: applicationIds.length,
+                },
+              }).catch(() => {
+                pushToast({
+                  title: "Outbox event not queued",
+                  description:
+                    "Shortlist saved, but shortlist.created could not be logged in outbox_events.",
+                  variant: "warning",
+                });
+              });
               await refreshLiveData({ silent: true });
             })
             .catch((err) => {
@@ -822,7 +850,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             authorName: author.fullName,
             body: body.trim(),
           })
-            .then(() => refreshLiveData())
+            .then(() => refreshLiveData({ silent: true }))
             .catch((err) => {
               pushToast({
                 title: "Note save failed",
@@ -1018,12 +1046,25 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       applicationId: string,
       scheduledAtIso: string,
       summaryNote?: string,
+      details?: {
+        mode?: InterviewMode;
+        durationMinutes?: number;
+        meetingUrl?: string;
+        interviewerName?: string;
+      },
     ): Promise<{ ok: boolean; error?: string }> => {
       const parsed = new Date(scheduledAtIso);
       if (Number.isNaN(parsed.getTime())) {
         return { ok: false, error: "Select a valid interview date and time." };
       }
       const iso = parsed.toISOString();
+      const mode: InterviewMode = details?.mode ?? "video";
+      const durationMinutes = details?.durationMinutes ?? 45;
+      const meetingUrl = details?.meetingUrl?.trim() || "";
+      const interviewerName =
+        details?.interviewerName?.trim() ||
+        liveMeta?.currentRecruiterName ||
+        "";
 
       const app = db.applications.find((a) => a.id === applicationId);
       const job = app ? db.jobs.find((j) => j.id === app.jobId) : undefined;
@@ -1071,6 +1112,59 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         try {
           await scheduleInterviewLive(token, applicationId, iso);
           if (liveMeta?.agencyId && app) {
+            // Cancel any previous active interview so rescheduling never leaves duplicate scheduled rows.
+            await cancelActiveInterviewsLive(token, applicationId).catch(() => {
+              pushToast({
+                title: "Previous interview slot not closed",
+                description:
+                  "New time saved, but an older scheduled row could not be marked cancelled.",
+                variant: "warning",
+              });
+            });
+            let createdInterviewId: string | undefined;
+            try {
+              const createdRows = await createInterviewRecordLive(token, {
+                agencyId: liveMeta.agencyId,
+                applicationId,
+                scheduledAtIso: iso,
+                durationMinutes,
+                mode,
+                meetingUrl,
+                interviewerName,
+                createdBy: liveMeta.currentRecruiterId,
+              });
+              createdInterviewId = createdRows[0]?.id;
+            } catch {
+              pushToast({
+                title: "Interview record sync failed",
+                description:
+                  "Time saved on the application, but public.interviews could not be updated.",
+                variant: "warning",
+              });
+            }
+            const idempotencyKey = createdInterviewId
+              ? `interview.scheduled:${createdInterviewId}`
+              : `interview.scheduled:${applicationId}:${iso}:${Date.now()}`;
+            await enqueueOutboxEventLive(token, {
+              agencyId: liveMeta.agencyId,
+              eventType: "interview.scheduled",
+              aggregateType: "application",
+              aggregateId: applicationId,
+              idempotencyKey,
+              payload: {
+                scheduledAt: iso,
+                mode,
+                durationMinutes,
+                hasMeetingUrl: Boolean(meetingUrl),
+              },
+            }).catch(() => {
+              pushToast({
+                title: "Outbox event not queued",
+                description:
+                  "Interview saved, but interview.scheduled could not be logged in outbox_events.",
+                variant: "warning",
+              });
+            });
             await insertNotificationLive(token, {
               agencyId: liveMeta.agencyId,
               recipientCandidateId: app.candidateId,
@@ -1078,7 +1172,14 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
               title: `Interview scheduled: ${jobLabel}`,
               description: `Scheduled for ${slotLabel} IST. Check Applied Jobs for details.`,
               href: "/jobs/?tab=applied",
-            }).catch(() => {});
+            }).catch(() => {
+              pushToast({
+                title: "Candidate alert not saved",
+                description:
+                  "Interview saved, but the candidate notification could not be recorded.",
+                variant: "warning",
+              });
+            });
           }
           await refreshLiveData({ silent: true });
         } catch (err) {
@@ -1107,6 +1208,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       db.jobs,
       isLiveSupabase,
       liveMeta?.agencyId,
+      liveMeta?.currentRecruiterId,
+      liveMeta?.currentRecruiterName,
       pushToast,
       refreshLiveData,
     ],
@@ -1156,6 +1259,31 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         try {
           await scheduleInterviewLive(token, applicationId, null);
           if (liveMeta?.agencyId && app) {
+            await cancelActiveInterviewsLive(token, applicationId).catch(() => {
+              pushToast({
+                title: "Interview record not closed",
+                description:
+                  "Slot cleared on application, but public.interviews status could not be updated.",
+                variant: "warning",
+              });
+            });
+            await enqueueOutboxEventLive(token, {
+              agencyId: liveMeta.agencyId,
+              eventType: "interview.cancelled",
+              aggregateType: "application",
+              aggregateId: applicationId,
+              idempotencyKey: `interview.cancelled:${applicationId}:${Date.now()}`,
+              payload: {
+                previousInterviewAt: app.interviewAt ?? null,
+              },
+            }).catch(() => {
+              pushToast({
+                title: "Outbox event not queued",
+                description:
+                  "Interview cancelled, but interview.cancelled could not be logged in outbox_events.",
+                variant: "warning",
+              });
+            });
             await insertNotificationLive(token, {
               agencyId: liveMeta.agencyId,
               recipientCandidateId: app.candidateId,
@@ -1163,7 +1291,14 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
               title: `Interview cancelled: ${jobLabel}`,
               description: "The previously scheduled slot was cleared by the recruiting team.",
               href: "/jobs/?tab=applied",
-            }).catch(() => {});
+            }).catch(() => {
+              pushToast({
+                title: "Candidate alert not saved",
+                description:
+                  "Interview cancelled, but the candidate notification could not be recorded.",
+                variant: "warning",
+              });
+            });
           }
           await refreshLiveData({ silent: true });
         } catch (err) {
@@ -1306,6 +1441,28 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
             "Resume uploaded to private storage — review and confirm extracted details.",
           skills: existing?.skills ?? [],
         });
+        // Only recruiters have INSERT access on public.outbox_events under RLS.
+        if (liveMeta.currentRecruiterId) {
+          await enqueueOutboxEventLive(token, {
+            agencyId: liveMeta.agencyId,
+            eventType: "resume.uploaded",
+            aggregateType: "candidate",
+            aggregateId: candidateId,
+            idempotencyKey: `resume.uploaded:${candidateId}:${storagePath}`,
+            payload: {
+              fileName: file.name,
+              mimeType: inferredMime,
+              sizeBytes: file.size,
+            },
+          }).catch(() => {
+            pushToast({
+              title: "Outbox event not queued",
+              description:
+                "Resume uploaded, but resume.uploaded could not be logged in outbox_events.",
+              variant: "warning",
+            });
+          });
+        }
         await refreshLiveData({ silent: true });
         pushToast({
           title: "Resume saved to private storage",

@@ -58,6 +58,12 @@ export function TopBar({ onOpenMenu }: TopBarProps) {
       roles: ["recruiter"],
     },
     {
+      label: "Reports",
+      href: "/reports",
+      active: pathname.startsWith("/reports"),
+      roles: ["recruiter"],
+    },
+    {
       label: "Admin",
       href: "/admin",
       active: pathname.startsWith("/admin"),
