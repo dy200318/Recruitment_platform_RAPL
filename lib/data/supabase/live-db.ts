@@ -386,7 +386,7 @@ export async function fetchLiveDatabase(
       parsedResume: {
         fileName: pr?.file_name ?? "No resume uploaded",
         storagePath: pr?.storage_path || undefined,
-        uploadedAt: pr?.uploaded_at ?? new Date().toISOString(),
+        uploadedAt: pr?.uploaded_at ?? "",
         status: pr?.parse_status ?? "uploaded",
         summary: pr?.summary ?? "Resume not uploaded yet.",
         skills: pr?.skills ?? c.skills ?? [],

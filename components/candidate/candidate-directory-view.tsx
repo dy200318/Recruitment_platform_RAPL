@@ -32,8 +32,9 @@ import {
 } from "@/lib/data/supabase/live-db";
 import { buildCandidatesCsv } from "@/lib/rules/csv";
 import { paginateItems } from "@/lib/rules/job-insights";
+import { ensureFreshAccessToken } from "@/lib/data/supabase/auth";
 import { ALL_STAGES, STAGE_META } from "@/lib/rules/stages";
-import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
+import { useDemoStore } from "@/lib/store/demo-store";
 import type { Stage } from "@/lib/types";
 import { cn, formatExperience, getInitials } from "@/lib/utils";
 
@@ -75,29 +76,26 @@ export function CandidateDirectoryView() {
       setServerPage(null);
       return;
     }
-    const token =
-      typeof window !== "undefined"
-        ? window.localStorage.getItem(LIVE_TOKEN_KEY)
-        : null;
-    if (!token) return;
-
     let cancelled = false;
     const maxNotice = maxNoticeDays.trim() ? Number(maxNoticeDays) : null;
     const timer = window.setTimeout(() => {
-      fetchCandidatesPageLive(token, {
-        query: query.trim() || undefined,
-        city: cityFilter.trim() || undefined,
-        maxNoticeDays:
-          maxNotice !== null && Number.isFinite(maxNotice) ? maxNotice : null,
-        limit: 10,
-        offset: (page - 1) * 10,
-      })
-        .then((res) => {
-          if (!cancelled) setServerPage({ ...res, key: serverQueryKey });
+      void ensureFreshAccessToken().then((token) => {
+        if (cancelled || !token) return;
+        fetchCandidatesPageLive(token, {
+          query: query.trim() || undefined,
+          city: cityFilter.trim() || undefined,
+          maxNoticeDays:
+            maxNotice !== null && Number.isFinite(maxNotice) ? maxNotice : null,
+          limit: 10,
+          offset: (page - 1) * 10,
         })
-        .catch(() => {
-          if (!cancelled) setServerPage(null);
-        });
+          .then((res) => {
+            if (!cancelled) setServerPage({ ...res, key: serverQueryKey });
+          })
+          .catch(() => {
+            if (!cancelled) setServerPage(null);
+          });
+      });
     }, 200);
 
     return () => {
@@ -242,10 +240,7 @@ export function CandidateDirectoryView() {
     URL.revokeObjectURL(url);
 
     if (isLiveSupabase && liveAgencyId) {
-      const token =
-        typeof window !== "undefined"
-          ? window.localStorage.getItem(LIVE_TOKEN_KEY)
-          : null;
+      const token = await ensureFreshAccessToken();
       if (token) {
         try {
           await insertAuditLogLive(token, {

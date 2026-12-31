@@ -5,7 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { getAuthenticatedUser, getRecruiterByAuthToken } from "@/lib/data/supabase/auth";
+import {
+  getAuthenticatedUser,
+  getRecruiterByAuthToken,
+  parseSupabaseAuthHash,
+  storeLiveSession,
+} from "@/lib/data/supabase/auth";
 import { ensureCandidateProfileLive } from "@/lib/data/supabase/live-db";
 import {
   DEFAULT_CONSENT_VERSION,
@@ -13,7 +18,7 @@ import {
   PENDING_FULL_NAME_KEY,
   resolvePostLoginPath,
 } from "@/lib/rules/auth-routing";
-import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
+import { useDemoStore } from "@/lib/store/demo-store";
 
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -25,12 +30,11 @@ export default function AuthCallbackPage() {
     let active = true;
 
     async function completeAuth() {
-      const hash = window.location.hash.replace(/^#/, "");
-      const hashParams = new URLSearchParams(hash);
+      const parsedHash = parseSupabaseAuthHash(window.location.hash);
       const queryParams = new URLSearchParams(window.location.search);
 
       const errorDesc =
-        hashParams.get("error_description") ?? queryParams.get("error_description");
+        parsedHash.errorDescription ?? queryParams.get("error_description");
       if (errorDesc) {
         if (!active) return;
         setStatus("error");
@@ -38,7 +42,7 @@ export default function AuthCallbackPage() {
         return;
       }
 
-      const accessToken = hashParams.get("access_token");
+      const accessToken = parsedHash.accessToken;
       if (!accessToken) {
         if (!active) return;
         setStatus("error");
@@ -55,7 +59,11 @@ export default function AuthCallbackPage() {
         }
 
         const recruiter = await getRecruiterByAuthToken(accessToken);
-        localStorage.setItem(LIVE_TOKEN_KEY, accessToken);
+        storeLiveSession({
+          accessToken,
+          refreshToken: parsedHash.refreshToken,
+          expiresAt: parsedHash.expiresAt,
+        });
 
         // Self-onboard candidates automatically (creates/claims candidates row + consent_records)
         if (!recruiter) {

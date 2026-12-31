@@ -38,8 +38,9 @@ import {
   canRetryOutboxEvent,
   summarizeOutboxStatuses,
 } from "@/lib/rules/outbox";
+import { ensureFreshAccessToken } from "@/lib/data/supabase/auth";
 import { buildCandidateDataExport } from "@/lib/rules/privacy";
-import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
+import { useDemoStore } from "@/lib/store/demo-store";
 import { formatDateTime } from "@/lib/utils";
 
 export function AdminView() {
@@ -76,10 +77,7 @@ export function AdminView() {
 
   const loadGovernance = useCallback(async () => {
     if (!isLiveSupabase || liveStatus !== "connected") return;
-    const token =
-      typeof window !== "undefined"
-        ? window.localStorage.getItem(LIVE_TOKEN_KEY)
-        : null;
+    const token = await ensureFreshAccessToken();
     if (!token) return;
 
     setLoadingRecords(true);
@@ -120,10 +118,7 @@ export function AdminView() {
     void loadGovernance();
   }, [loadGovernance]);
 
-  const getToken = () =>
-    typeof window !== "undefined"
-      ? window.localStorage.getItem(LIVE_TOKEN_KEY)
-      : null;
+  const getToken = () => ensureFreshAccessToken();
 
   const handleExportCandidate = async () => {
     const candidate = db.candidates.find((c) => c.id === selectedCandidateId);
@@ -141,7 +136,7 @@ export function AdminView() {
     URL.revokeObjectURL(url);
 
     if (isLiveSupabase && liveAgencyId) {
-      const token = getToken();
+      const token = await getToken();
       if (token) {
         try {
           await insertAuditLogLive(token, {
@@ -225,7 +220,7 @@ export function AdminView() {
       return;
     }
 
-    const token = getToken();
+    const token = await getToken();
     if (!token || !liveAgencyId) {
       pushToast({
         title: "Sign in required",
@@ -308,7 +303,7 @@ export function AdminView() {
       return;
     }
 
-    const token = getToken();
+    const token = await getToken();
     if (!token || !liveAgencyId) return;
 
     try {
@@ -717,7 +712,7 @@ export function AdminView() {
                                 ),
                               );
                             } else {
-                              const token = getToken();
+                              const token = await getToken();
                               if (!token) return;
                               await retryOutboxEventLive(token, ev.id);
                               await loadGovernance();

@@ -22,6 +22,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
+import { ensureFreshAccessToken } from "@/lib/data/supabase/auth";
 import { insertAuditLogLive } from "@/lib/data/supabase/live-db";
 import {
   buildAnalyticsCsv,
@@ -30,7 +31,7 @@ import {
   computeJobFillProgress,
   computeRecruiterMetrics,
 } from "@/lib/rules/analytics";
-import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
+import { useDemoStore } from "@/lib/store/demo-store";
 import { cn } from "@/lib/utils";
 
 export function ReportsView() {
@@ -109,10 +110,7 @@ export function ReportsView() {
     URL.revokeObjectURL(url);
 
     if (isLiveSupabase && liveAgencyId) {
-      const token =
-        typeof window !== "undefined"
-          ? window.localStorage.getItem(LIVE_TOKEN_KEY)
-          : null;
+      const token = await ensureFreshAccessToken();
       if (token) {
         await insertAuditLogLive(token, {
           agencyId: liveAgencyId,

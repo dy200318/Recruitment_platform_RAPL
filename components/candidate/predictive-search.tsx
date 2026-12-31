@@ -8,8 +8,9 @@ import {
   type LiveCandidateSummaryRow,
 } from "@/lib/data/supabase/live-db";
 import { buildCandidateSuggestions } from "@/lib/rules/search";
+import { ensureFreshAccessToken } from "@/lib/data/supabase/auth";
 import { STAGE_META } from "@/lib/rules/stages";
-import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
+import { useDemoStore } from "@/lib/store/demo-store";
 import { cn, getInitials } from "@/lib/utils";
 
 interface PredictiveCandidateSearchProps {
@@ -49,21 +50,18 @@ export function PredictiveCandidateSearch({
       setRemoteRows(null);
       return;
     }
-    const token =
-      typeof window !== "undefined"
-        ? window.localStorage.getItem(LIVE_TOKEN_KEY)
-        : null;
-    if (!token) return;
-
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      searchCandidateSuggestionsLive(token, trimmed, 6)
-        .then((rows) => {
-          if (!cancelled) setRemoteRows(rows);
-        })
-        .catch(() => {
-          if (!cancelled) setRemoteRows(null);
-        });
+      void ensureFreshAccessToken().then((token) => {
+        if (cancelled || !token) return;
+        searchCandidateSuggestionsLive(token, trimmed, 6)
+          .then((rows) => {
+            if (!cancelled) setRemoteRows(rows);
+          })
+          .catch(() => {
+            if (!cancelled) setRemoteRows(null);
+          });
+      });
     }, 200);
 
     return () => {

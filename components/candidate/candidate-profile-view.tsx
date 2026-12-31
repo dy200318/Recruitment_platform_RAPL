@@ -35,13 +35,14 @@ import {
 } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import { createSignedResumeUrlRemote } from "@/lib/data/supabase";
+import { ensureFreshAccessToken } from "@/lib/data/supabase/auth";
 import {
   fetchInterviewsForApplicationLive,
   type DbInterview,
 } from "@/lib/data/supabase/live-db";
 import { formatInterviewModeLabel } from "@/lib/rules/outbox";
 import { ALL_STAGES, STAGE_META, getAllowedTargets } from "@/lib/rules/stages";
-import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
+import { useDemoStore } from "@/lib/store/demo-store";
 import type { Stage } from "@/lib/types";
 import {
   buildGoogleCalendarUrl,
@@ -120,10 +121,7 @@ export function CandidateProfileView({
       setLiveInterviews([]);
       return;
     }
-    const token =
-      typeof window !== "undefined"
-        ? window.localStorage.getItem(LIVE_TOKEN_KEY)
-        : null;
+    const token = await ensureFreshAccessToken();
     if (!token) return;
     try {
       const rows = await fetchInterviewsForApplicationLive(token, application.id);
@@ -283,10 +281,7 @@ export function CandidateProfileView({
 
   const handleDownloadResume = async () => {
     if (isLiveSupabase && parsedResume.storagePath) {
-      const accessToken =
-        typeof window !== "undefined"
-          ? window.localStorage.getItem(LIVE_TOKEN_KEY)
-          : null;
+      const accessToken = await ensureFreshAccessToken();
       if (!accessToken) {
         pushToast({
           title: "Sign in required",
@@ -805,26 +800,45 @@ export function CandidateProfileView({
           <Card>
             <CardHeader className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <CardTitle>Parsed resume</CardTitle>
-                  {parsedResume.confirmed ? (
-                    <Badge variant="success">
-                      <CheckCircle2 className="h-3 w-3" />
-                      Confirmed
-                    </Badge>
-                  ) : (
-                    <Badge variant="warning">
-                      <Sparkles className="h-3 w-3" />
-                      AI-extracted — confirm
-                    </Badge>
-                  )}
-                </div>
-                <CardDescription className="mt-1 font-mono text-[11px]">
-                  {parsedResume.fileName} • uploaded {formatShortDate(parsedResume.uploadedAt)}
-                </CardDescription>
+                {(() => {
+                  const hasUploadedResume =
+                    Boolean(parsedResume.storagePath) ||
+                    (Boolean(parsedResume.fileName) &&
+                      parsedResume.fileName.trim().toLowerCase() !==
+                        "no resume uploaded");
+                  return (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <CardTitle>Parsed resume</CardTitle>
+                        {!hasUploadedResume ? (
+                          <Badge variant="secondary">Awaiting upload</Badge>
+                        ) : parsedResume.confirmed ? (
+                          <Badge variant="success">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Confirmed
+                          </Badge>
+                        ) : (
+                          <Badge variant="warning">
+                            <Sparkles className="h-3 w-3" />
+                            AI-extracted — confirm
+                          </Badge>
+                        )}
+                      </div>
+                      <CardDescription className="mt-1 font-mono text-[11px]">
+                        {hasUploadedResume && parsedResume.uploadedAt
+                          ? `${parsedResume.fileName} • uploaded ${formatShortDate(parsedResume.uploadedAt)}`
+                          : parsedResume.fileName}
+                      </CardDescription>
+                    </>
+                  );
+                })()}
               </div>
 
-              {!parsedResume.confirmed ? (
+              {!parsedResume.confirmed &&
+              (Boolean(parsedResume.storagePath) ||
+                (Boolean(parsedResume.fileName) &&
+                  parsedResume.fileName.trim().toLowerCase() !==
+                    "no resume uploaded")) ? (
                 <Button
                   variant="accent"
                   size="sm"

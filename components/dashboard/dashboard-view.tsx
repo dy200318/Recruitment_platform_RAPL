@@ -34,12 +34,13 @@ import {
   fetchDashboardPageLive,
   type DashboardRpcPage,
 } from "@/lib/data/supabase/live-db";
+import { ensureFreshAccessToken } from "@/lib/data/supabase/auth";
 import {
   computeJobHealthMetrics,
   paginateItems,
   pickPrimarySearchKeyword,
 } from "@/lib/rules/job-insights";
-import { LIVE_TOKEN_KEY, useDemoStore } from "@/lib/store/demo-store";
+import { useDemoStore } from "@/lib/store/demo-store";
 import { cn, formatShortDate } from "@/lib/utils";
 import { AddJobModal } from "./add-job-modal";
 import { StatCard } from "./stat-card";
@@ -65,29 +66,26 @@ export function DashboardView() {
       setRpcPage(null);
       return;
     }
-    const token =
-      typeof window !== "undefined"
-        ? window.localStorage.getItem(LIVE_TOKEN_KEY)
-        : null;
-    if (!token) return;
-
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      setRpcLoading(true);
-      fetchDashboardPageLive(token, {
-        limit: PAGE_SIZE,
-        offset: (page - 1) * PAGE_SIZE,
-        query: query.trim() || undefined,
-      })
-        .then((res) => {
-          if (!cancelled) setRpcPage(res);
+      void ensureFreshAccessToken().then((token) => {
+        if (cancelled || !token) return;
+        setRpcLoading(true);
+        fetchDashboardPageLive(token, {
+          limit: PAGE_SIZE,
+          offset: (page - 1) * PAGE_SIZE,
+          query: query.trim() || undefined,
         })
-        .catch(() => {
-          if (!cancelled) setRpcPage(null);
-        })
-        .finally(() => {
-          if (!cancelled) setRpcLoading(false);
-        });
+          .then((res) => {
+            if (!cancelled) setRpcPage(res);
+          })
+          .catch(() => {
+            if (!cancelled) setRpcPage(null);
+          })
+          .finally(() => {
+            if (!cancelled) setRpcLoading(false);
+          });
+      });
     }, 200);
 
     return () => {

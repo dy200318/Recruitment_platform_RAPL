@@ -28,6 +28,15 @@ import {
   submitShortlistDecisionsRemote,
 } from "@/lib/data/supabase";
 import {
+  clearLiveSession,
+  ensureFreshAccessToken,
+  getNextRefreshDelayMs,
+  isExpiredAuthError,
+  LIVE_TOKEN_KEY,
+  parseSupabaseAuthHash,
+  storeLiveSession,
+} from "@/lib/data/supabase/auth";
+import {
   addNoteLive,
   applyToJobLive,
   applyToOpenJobRpcLive,
@@ -67,7 +76,7 @@ import type {
   Stage,
 } from "@/lib/types";
 
-export const LIVE_TOKEN_KEY = "ra_sb_access_token";
+export { LIVE_TOKEN_KEY };
 
 export type LiveModeStatus =
   | "mock"
@@ -272,22 +281,40 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     }, durationMs);
   }, []);
 
-  const getAccessToken = () =>
-    typeof window !== "undefined"
-      ? window.localStorage.getItem(LIVE_TOKEN_KEY)
-      : null;
+  const clearLiveAuthState = useCallback(() => {
+    clearLiveSession();
+    setLiveStatus("unauthenticated");
+    setLiveMeta(null);
+    setLiveUserEmail(null);
+    setDb(EMPTY_DB);
+    setNotifications([]);
+    setLiveMyApplications([]);
+  }, []);
+
+  const applyLoadedLiveData = useCallback(
+    (loaded: Awaited<ReturnType<typeof fetchLiveDatabase>>) => {
+      setDb(loaded.db);
+      setNotifications(loaded.notifications);
+      setLiveMyApplications(loaded.myApplications);
+      setLiveMeta(loaded.meta);
+      setLiveUserEmail(loaded.userEmail);
+      if (!loaded.meta.currentRecruiterId) {
+        setRoleState("candidate");
+      }
+      if (loaded.db.shortlists[0]?.token) {
+        setActiveShortlistToken(loaded.db.shortlists[0].token);
+      }
+      setLiveStatus("connected");
+    },
+    [],
+  );
 
   const refreshLiveData = useCallback(
     async (options?: { silent?: boolean }) => {
       if (!isLiveSupabase) return;
-      const token = getAccessToken();
+      const token = await ensureFreshAccessToken();
       if (!token) {
-        setLiveStatus("unauthenticated");
-        setLiveMeta(null);
-        setLiveUserEmail(null);
-        setDb(EMPTY_DB);
-        setNotifications([]);
-        setLiveMyApplications([]);
+        clearLiveAuthState();
         return;
       }
 
@@ -297,31 +324,43 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       setLiveError(null);
       try {
         const loaded = await fetchLiveDatabase(token);
-        setDb(loaded.db);
-        setNotifications(loaded.notifications);
-        setLiveMyApplications(loaded.myApplications);
-        setLiveMeta(loaded.meta);
-        setLiveUserEmail(loaded.userEmail);
-        if (!loaded.meta.currentRecruiterId) {
-          setRoleState("candidate");
-        }
-        if (loaded.db.shortlists[0]?.token) {
-          setActiveShortlistToken(loaded.db.shortlists[0].token);
-        }
-        setLiveStatus("connected");
+        applyLoadedLiveData(loaded);
       } catch (err) {
+        if (isExpiredAuthError(err)) {
+          const retryToken = await ensureFreshAccessToken({ force: true });
+          if (retryToken) {
+            try {
+              const loaded = await fetchLiveDatabase(retryToken);
+              applyLoadedLiveData(loaded);
+              return;
+            } catch (retryErr) {
+              const retryMsg =
+                retryErr instanceof Error
+                  ? retryErr.message
+                  : "Failed to load live database.";
+              setLiveError(retryMsg);
+              if (isExpiredAuthError(retryErr)) {
+                clearLiveAuthState();
+                return;
+              }
+              if (!options?.silent) {
+                setLiveStatus("error");
+              }
+              return;
+            }
+          }
+          clearLiveAuthState();
+          return;
+        }
         const msg =
           err instanceof Error ? err.message : "Failed to load live database.";
         setLiveError(msg);
-        if (msg.toLowerCase().includes("session expired")) {
-          window.localStorage.removeItem(LIVE_TOKEN_KEY);
-          setLiveStatus("unauthenticated");
-        } else if (!options?.silent) {
+        if (!options?.silent) {
           setLiveStatus("error");
         }
       }
     },
-    [isLiveSupabase],
+    [isLiveSupabase, clearLiveAuthState, applyLoadedLiveData],
   );
 
   useEffect(() => {
@@ -329,14 +368,15 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
 
     // Accept Supabase magic-link / OAuth #access_token=... on ANY route
     // (including root `/#access_token=...` when Supabase falls back to Site URL),
-    // store it safely, and immediately strip the token from the address bar.
+    // store access + refresh tokens safely, and immediately strip from the URL.
     if (typeof window !== "undefined" && window.location.hash.includes("access_token=")) {
-      const hashParams = new URLSearchParams(
-        window.location.hash.replace(/^#/, ""),
-      );
-      const tokenFromHash = hashParams.get("access_token");
-      if (tokenFromHash) {
-        window.localStorage.setItem(LIVE_TOKEN_KEY, tokenFromHash);
+      const parsedHash = parseSupabaseAuthHash(window.location.hash);
+      if (parsedHash.accessToken) {
+        storeLiveSession({
+          accessToken: parsedHash.accessToken,
+          refreshToken: parsedHash.refreshToken,
+          expiresAt: parsedHash.expiresAt,
+        });
         window.history.replaceState(
           null,
           "",
@@ -348,22 +388,57 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     void refreshLiveData();
   }, [isLiveSupabase, refreshLiveData]);
 
+  useEffect(() => {
+    if (!isLiveSupabase || liveStatus !== "connected") return;
+    let timer: number | undefined;
+    let cancelled = false;
+
+    const schedule = () => {
+      if (cancelled) return;
+      const delayMs = getNextRefreshDelayMs();
+      if (delayMs === null) return;
+      timer = window.setTimeout(() => {
+        void ensureFreshAccessToken().then((token) => {
+          if (cancelled) return;
+          if (!token) {
+            clearLiveAuthState();
+            return;
+          }
+          schedule();
+        });
+      }, delayMs);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      void ensureFreshAccessToken().then((token) => {
+        if (cancelled) return;
+        if (!token) {
+          clearLiveAuthState();
+        } else {
+          window.clearTimeout(timer);
+          schedule();
+        }
+      });
+    };
+
+    schedule();
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [isLiveSupabase, liveStatus, clearLiveAuthState]);
+
   const signOutLive = useCallback(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.removeItem(LIVE_TOKEN_KEY);
-    }
-    setLiveStatus("unauthenticated");
-    setLiveMeta(null);
-    setLiveUserEmail(null);
-    setDb(EMPTY_DB);
-    setNotifications([]);
-    setLiveMyApplications([]);
+    clearLiveAuthState();
     pushToast({
       title: "Signed out",
       description: "Your Supabase session has been cleared from this browser.",
       variant: "default",
     });
-  }, [pushToast]);
+  }, [clearLiveAuthState, pushToast]);
 
   const setRole = useCallback(
     (nextRole: DemoRole) => {
@@ -419,9 +494,9 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (isLiveSupabase && app) {
-          const token = getAccessToken();
-          if (token) {
-            void moveApplicationStageRemote({
+          void ensureFreshAccessToken().then((token) => {
+            if (!token) return;
+            return moveApplicationStageRemote({
               accessToken: token,
               applicationId,
               fromStage: app.stage,
@@ -450,7 +525,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
                 });
                 void refreshLiveData({ silent: true });
               });
-          }
+          });
         }
       }
       return { ok: result.ok, error: result.error };
@@ -475,7 +550,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
           error: "Adding live candidates requires DATA_SOURCE=supabase.",
         };
       }
-      const token = getAccessToken();
+      const token = await ensureFreshAccessToken();
       const jobUuid = liveMeta?.jobUuidBySlug[input.jobId];
       if (!token || !liveMeta?.agencyId || !jobUuid) {
         return { ok: false, error: "Sign in as a recruiter first." };
@@ -568,7 +643,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: true, slug };
       }
 
-      const token = getAccessToken();
+      const token = await ensureFreshAccessToken();
       if (!token || !liveMeta?.agencyId) {
         return { ok: false, error: "Sign in as a recruiter first." };
       }
@@ -619,66 +694,68 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       setActiveShortlistToken(shortlist.token);
 
       if (isLiveSupabase) {
-        const token = getAccessToken();
         const jobUuid = liveMeta?.jobUuidBySlug[jobId];
-        if (token && liveMeta?.agencyId && jobUuid) {
-          void createShortlistLive(token, {
-            agencyId: liveMeta.agencyId,
-            jobUuid,
-            token: shortlist.token,
-            createdBy: liveMeta.currentRecruiterId,
-            createdByName: actor,
-            applicationIds,
-          })
-            .then(async () => {
-              // Auto-promote any selected screened cards in Postgres too
-              const screenedMoves = db.applications.filter(
-                (a) => applicationIds.includes(a.id) && a.stage === "screened",
-              );
-              for (const app of screenedMoves) {
-                const moveRes = await moveApplicationStageRemote({
-                  accessToken: token,
-                  applicationId: app.id,
-                  fromStage: "screened",
-                  toStage: "submitted",
-                  expectedVersion: app.version,
-                  note: "Included in client shortlist link",
-                });
-                if (!moveRes.ok) {
-                  throw new Error(
-                    moveRes.error ?? "Failed to promote screened candidate.",
-                  );
-                }
-              }
-              await enqueueOutboxEventLive(token, {
-                agencyId: liveMeta.agencyId,
-                eventType: "shortlist.created",
-                aggregateType: "shortlist",
-                aggregateId: shortlist.token,
-                idempotencyKey: `shortlist.created:${shortlist.token}`,
-                payload: {
-                  jobId,
-                  candidateCount: applicationIds.length,
-                },
-              }).catch(() => {
-                pushToast({
-                  title: "Outbox event not queued",
-                  description:
-                    "Shortlist saved, but shortlist.created could not be logged in outbox_events.",
-                  variant: "warning",
-                });
-              });
-              await refreshLiveData({ silent: true });
+        if (liveMeta?.agencyId && jobUuid) {
+          void ensureFreshAccessToken().then((token) => {
+            if (!token) return;
+            return createShortlistLive(token, {
+              agencyId: liveMeta.agencyId,
+              jobUuid,
+              token: shortlist.token,
+              createdBy: liveMeta.currentRecruiterId,
+              createdByName: actor,
+              applicationIds,
             })
-            .catch((err) => {
-              pushToast({
-                title: "Failed to save shortlist in Supabase",
-                description:
-                  err instanceof Error ? err.message : "Sync failed.",
-                variant: "error",
+              .then(async () => {
+                // Auto-promote any selected screened cards in Postgres too
+                const screenedMoves = db.applications.filter(
+                  (a) => applicationIds.includes(a.id) && a.stage === "screened",
+                );
+                for (const app of screenedMoves) {
+                  const moveRes = await moveApplicationStageRemote({
+                    accessToken: token,
+                    applicationId: app.id,
+                    fromStage: "screened",
+                    toStage: "submitted",
+                    expectedVersion: app.version,
+                    note: "Included in client shortlist link",
+                  });
+                  if (!moveRes.ok) {
+                    throw new Error(
+                      moveRes.error ?? "Failed to promote screened candidate.",
+                    );
+                  }
+                }
+                await enqueueOutboxEventLive(token, {
+                  agencyId: liveMeta.agencyId,
+                  eventType: "shortlist.created",
+                  aggregateType: "shortlist",
+                  aggregateId: shortlist.token,
+                  idempotencyKey: `shortlist.created:${shortlist.token}`,
+                  payload: {
+                    jobId,
+                    candidateCount: applicationIds.length,
+                  },
+                }).catch(() => {
+                  pushToast({
+                    title: "Outbox event not queued",
+                    description:
+                      "Shortlist saved, but shortlist.created could not be logged in outbox_events.",
+                    variant: "warning",
+                  });
+                });
+                await refreshLiveData({ silent: true });
+              })
+              .catch((err) => {
+                pushToast({
+                  title: "Failed to save shortlist in Supabase",
+                  description:
+                    err instanceof Error ? err.message : "Sync failed.",
+                  variant: "error",
+                });
+                void refreshLiveData({ silent: true });
               });
-              void refreshLiveData({ silent: true });
-            });
+          });
         }
       }
 
@@ -806,10 +883,11 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         prev.map((n) => (n.id === id ? { ...n, read: true } : n)),
       );
       if (isLiveSupabase) {
-        const token = getAccessToken();
-        if (token) {
-          void markNotificationReadLive(token, id).catch(() => {});
-        }
+        void ensureFreshAccessToken().then((token) => {
+          if (token) {
+            void markNotificationReadLive(token, id).catch(() => {});
+          }
+        });
       }
     },
     [isLiveSupabase],
@@ -818,15 +896,16 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   const markAllNotificationsRead = useCallback(() => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     if (isLiveSupabase) {
-      const token = getAccessToken();
-      if (!token) return;
       const candidateId = !liveMeta?.currentRecruiterId
         ? db.candidates[0]?.id
         : undefined;
-      void markAllNotificationsReadLive(token, {
-        agencyId: liveMeta?.agencyId,
-        candidateId,
-      }).catch(() => {});
+      void ensureFreshAccessToken().then((token) => {
+        if (!token) return;
+        void markAllNotificationsReadLive(token, {
+          agencyId: liveMeta?.agencyId,
+          candidateId,
+        }).catch(() => {});
+      });
     }
   }, [isLiveSupabase, liveMeta?.agencyId, liveMeta?.currentRecruiterId, db.candidates]);
 
@@ -835,21 +914,25 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     if (previous.length === 0) return;
     setNotifications([]);
     if (isLiveSupabase) {
-      const token = getAccessToken();
-      if (!token) return;
       const candidateId = !liveMeta?.currentRecruiterId
         ? db.candidates[0]?.id
         : undefined;
-      void clearNotificationsLive(token, {
-        agencyId: liveMeta?.agencyId,
-        candidateId,
-      }).catch((err) => {
-        setNotifications(previous);
-        pushToast({
-          title: "Could not clear notifications",
-          description:
-            err instanceof Error ? err.message : "Delete failed in Supabase.",
-          variant: "error",
+      void ensureFreshAccessToken().then((token) => {
+        if (!token) {
+          setNotifications(previous);
+          return;
+        }
+        void clearNotificationsLive(token, {
+          agencyId: liveMeta?.agencyId,
+          candidateId,
+        }).catch((err) => {
+          setNotifications(previous);
+          pushToast({
+            title: "Could not clear notifications",
+            description:
+              err instanceof Error ? err.message : "Delete failed in Supabase.",
+            variant: "error",
+          });
         });
       });
     }
@@ -882,8 +965,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       setDb((prev) => applyAddNote(prev, applicationId, body.trim(), author));
 
       if (isLiveSupabase && liveMeta?.agencyId) {
-        const token = getAccessToken();
-        if (token) {
+        void ensureFreshAccessToken().then((token) => {
+          if (!token) return;
           void addNoteLive(token, {
             agencyId: liveMeta.agencyId,
             applicationId,
@@ -900,7 +983,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
                 variant: "error",
               });
             });
-        }
+        });
       }
     },
     [
@@ -1004,7 +1087,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: true };
       }
 
-      const token = getAccessToken();
+      const token = await ensureFreshAccessToken();
       if (!token) {
         return {
           ok: false,
@@ -1146,7 +1229,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (isLiveSupabase) {
-        const token = getAccessToken();
+        const token = await ensureFreshAccessToken();
         if (!token) {
           return { ok: false, error: "Sign in as a recruiter first." };
         }
@@ -1293,7 +1376,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (isLiveSupabase) {
-        const token = getAccessToken();
+        const token = await ensureFreshAccessToken();
         if (!token) {
           return { ok: false, error: "Sign in as a recruiter first." };
         }
@@ -1378,18 +1461,20 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       setDb((prev) => applyConfirmCandidateResume(prev, candidateId));
 
       if (isLiveSupabase) {
-        const token = getAccessToken();
         const resumeId = liveMeta?.resumeIdByCandidateId[candidateId];
-        if (token && resumeId) {
-          void confirmResumeLive(
-            token,
-            resumeId,
-            liveMeta?.currentRecruiterName ?? "Recruiter",
-          ).catch((err) => {
-            pushToast({
-              title: "Resume confirm sync failed",
-              description: err instanceof Error ? err.message : "Sync failed.",
-              variant: "error",
+        if (resumeId) {
+          void ensureFreshAccessToken().then((token) => {
+            if (!token) return;
+            void confirmResumeLive(
+              token,
+              resumeId,
+              liveMeta?.currentRecruiterName ?? "Recruiter",
+            ).catch((err) => {
+              pushToast({
+                title: "Resume confirm sync failed",
+                description: err instanceof Error ? err.message : "Sync failed.",
+                variant: "error",
+              });
             });
           });
         }
@@ -1442,7 +1527,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: true, fileName: file.name };
       }
 
-      const token = getAccessToken();
+      const token = await ensureFreshAccessToken();
       if (!token || !liveMeta?.agencyId) {
         return {
           ok: false,
@@ -1546,8 +1631,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       setDb((prev) => applyUpdateCandidateProfile(prev, candidateId, patch));
 
       if (isLiveSupabase) {
-        const token = getAccessToken();
-        if (token) {
+        void ensureFreshAccessToken().then((token) => {
+          if (!token) return;
           void updateCandidateProfileLive(token, candidateId, {
             fullName: patch.fullName,
             currentTitle: patch.currentRole,
@@ -1578,7 +1663,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
                 variant: "error",
               });
             });
-        }
+        });
       }
 
       pushToast({
@@ -1648,7 +1733,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       consentVersion = "consent-v1.0 (Dec 2026)",
     ): Promise<{ ok: boolean; error?: string }> => {
       if (!isLiveSupabase) return { ok: true };
-      const token = getAccessToken();
+      const token = await ensureFreshAccessToken();
       if (!token) {
         return { ok: false, error: "Sign in required." };
       }
