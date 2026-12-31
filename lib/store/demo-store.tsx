@@ -1429,6 +1429,12 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         if (!consentRes.ok) {
           throw new Error(consentRes.error);
         }
+        const priorSummary = existing?.parsedResume.summary?.trim() ?? "";
+        const cleanSummary =
+          priorSummary &&
+          priorSummary.toLowerCase() !== "resume not uploaded yet."
+            ? priorSummary
+            : "Resume uploaded to private storage — review and confirm extracted details.";
         await insertParsedResumeLive(token, {
           agencyId: liveMeta.agencyId,
           candidateId,
@@ -1436,9 +1442,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
           fileName: file.name,
           mimeType: inferredMime,
           fileSizeBytes: file.size,
-          summary:
-            existing?.parsedResume.summary ||
-            "Resume uploaded to private storage — review and confirm extracted details.",
+          summary: cleanSummary,
           skills: existing?.skills ?? [],
         });
         // Only recruiters have INSERT access on public.outbox_events under RLS.

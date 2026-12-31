@@ -460,7 +460,9 @@ export function CandidateProfileView({
           <div className="mt-4 grid grid-cols-1 gap-2.5 border-t border-border pt-4 text-xs sm:grid-cols-2 lg:grid-cols-5">
             <div className="flex items-center gap-2 text-slate-700">
               <Phone className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-              <span className="truncate">{candidate.phone}</span>
+              <span className={cn("truncate", !candidate.phone && "text-slate-400")}>
+                {candidate.phone || "Not provided"}
+              </span>
             </div>
             <div className="flex items-center gap-2 text-slate-700">
               <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" />
@@ -492,7 +494,7 @@ export function CandidateProfileView({
                     value={application.stage}
                     onChange={(e) => handleStageChange(e.target.value as Stage)}
                     aria-label="Change candidate stage"
-                    className="h-8 rounded-md border border-border bg-white px-2.5 text-xs font-medium text-slate-800 focus:border-brand-navy focus:outline-none"
+                    className="h-8 rounded-md border border-border bg-white px-2.5 py-0 text-xs font-medium leading-tight text-slate-800 focus:border-brand-navy focus:outline-none"
                   >
                     {ALL_STAGES.map((stage) => {
                       const allowed =
@@ -839,7 +841,11 @@ export function CandidateProfileView({
                   Summary
                 </h4>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-700">
-                  {parsedResume.summary}
+                  {parsedResume.storagePath &&
+                  parsedResume.summary.trim().toLowerCase() ===
+                    "resume not uploaded yet."
+                    ? "Resume uploaded to private storage — review and confirm extracted details."
+                    : parsedResume.summary}
                 </p>
               </div>
 

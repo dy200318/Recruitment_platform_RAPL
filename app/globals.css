@@ -53,6 +53,13 @@
   h3 {
     text-wrap: balance;
   }
+
+  select {
+    padding-top: 0;
+    padding-bottom: 0;
+    line-height: 1.25;
+    vertical-align: middle;
+  }
 }
 
 @layer utilities {

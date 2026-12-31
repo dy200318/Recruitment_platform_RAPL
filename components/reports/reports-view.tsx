@@ -161,7 +161,7 @@ export function ReportsView() {
               value={selectedJobId}
               onChange={(e) => setSelectedJobId(e.target.value)}
               aria-label="Filter report by mandate"
-              className="h-9 rounded-lg border-0 bg-white px-3 text-xs font-semibold text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-white/60"
+              className="h-8 rounded-lg border-0 bg-white px-3 py-0 text-xs font-semibold leading-tight text-slate-800 shadow-sm focus:outline-none focus:ring-2 focus:ring-white/60"
             >
               <option value="all">All mandates ({db.jobs.length})</option>
               {db.jobs.map((job) => (

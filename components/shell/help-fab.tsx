@@ -13,7 +13,7 @@ export function HelpFab() {
     role === "candidate";
 
   return (
-    <div className="fixed bottom-4 right-4 z-30 flex flex-col items-end gap-2">
+    <div className="fixed bottom-3 right-3 z-30 flex flex-col items-end gap-2 lg:bottom-4 lg:right-4">
       {open ? (
         <div
           role="dialog"
@@ -129,11 +129,11 @@ export function HelpFab() {
         onClick={() => setOpen((prev) => !prev)}
         title="Quick help"
         aria-label="Quick help"
-        className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-full bg-brand-navy/95 text-xs font-bold text-white shadow-[0_8px_20px_-6px_rgba(43,63,150,0.5),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur transition-all duration-150 hover:-translate-y-[1px] hover:bg-brand-royal active:scale-[0.97] sm:w-auto sm:px-3.5"
+        className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-full bg-brand-navy/95 text-xs font-bold text-white shadow-[0_8px_20px_-6px_rgba(43,63,150,0.5),inset_0_1px_0_rgba(255,255,255,0.2)] backdrop-blur transition-all duration-150 hover:-translate-y-[1px] hover:bg-brand-royal active:scale-[0.97] lg:w-auto lg:px-3.5"
         aria-expanded={open}
       >
         <HelpCircle className="h-4 w-4 shrink-0" />
-        <span className="hidden sm:inline">Help</span>
+        <span className="hidden lg:inline">Help</span>
       </button>
     </div>
   );

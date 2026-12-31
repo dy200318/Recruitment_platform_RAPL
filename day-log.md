@@ -295,3 +295,12 @@
   - Documented `OUTBOX_PROCESSOR_SECRET` in [`.env.example`](./.env.example) and [`docs/stage-b-activation.md`](./docs/stage-b-activation.md)
   - Added [`tests/phase19-outbox-processor.test.ts`](./tests/phase19-outbox-processor.test.ts) (8 tests)
   - **Verified locally (uncommitted):** `pnpm run lint` (exit 0), `pnpm exec tsc --noEmit` (exit 0), `pnpm test` (**15/15 files, 77/77 tests**), Stage B build (**58/58 static pages + 14 API routes**), Stage A export (**49/49 static pages**), and `pnpm run test:e2e` (**6/6 passed in 7.0s**)
+  - Committed & pushed as `206ae67` (`main`), deployed on Render (`https://recruitment-platform-rapl.onrender.com`): **23/23** live HTTP/header/API checks passed (`9/9` routes HTTP 200, `6/6` security headers, `get_open_job_by_slug` live, closed `job-nursing-de` → `404`, outbox processor → `503` fail-closed while secret unset), plus live authenticated recruiter browser walkthrough passed (`0` console/network errors, `analytics.export_csv` persisted in `audit_logs`, interview default date `2027-01-01` IST)
+
+## 31 Dec 2026 — Phase 19.1 (Live Walkthrough UI Polish Fixes)
+- **Done (held locally — not pushed/deployed):**
+  - Centered native `<select>` text vertically via base rule in [`app/globals.css`](./app/globals.css) and matched `/reports/` filter height (`h-8`) to `Export CSV` in [`components/reports/reports-view.tsx`](./components/reports/reports-view.tsx)
+  - Displayed muted `"Not provided"` fallback when `candidate.phone` is empty in [`components/candidate/candidate-profile-view.tsx`](./components/candidate/candidate-profile-view.tsx)
+  - Replaced stale `"Resume not uploaded yet."` placeholder summary on upload in [`lib/store/demo-store.tsx`](./lib/store/demo-store.tsx) and at render time when `storagePath` exists in [`components/candidate/candidate-profile-view.tsx`](./components/candidate/candidate-profile-view.tsx)
+  - Kept [`components/shell/help-fab.tsx`](./components/shell/help-fab.tsx) as a compact corner icon button below `lg` (`1024px`) so narrow viewports (`679px`) stay clear of card action buttons
+  - **Verified locally (uncommitted):** `pnpm run lint` (exit 0), `pnpm exec tsc --noEmit` (exit 0), `pnpm test` (**15/15 files, 77/77 tests**), Stage B build (**58/58 + 14 API routes**), Stage A export (**49/49**), and `pnpm run test:e2e` (**6/6 passed in 6.5s**)
