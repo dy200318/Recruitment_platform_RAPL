@@ -221,3 +221,17 @@
   - Wrapped all 6 recruiter routes: `app/page.tsx`, `app/dashboard/page.tsx`, `app/candidates/page.tsx`, `app/candidates/[id]/page.tsx`, `app/jobs/[id]/page.tsx`, and `app/admin/page.tsx`
   - Locked `components/shell/topbar.tsx`, `components/shell/sidebar.tsx`, and `components/shell/help-fab.tsx` strictly to `Browse Jobs`, `Applied Jobs`, `Portal`, and candidate notifications/help (zero recruiter links, quick search, or `Admin & Privacy` link)
   - Fixed stale `"sample dataset"` fallback in `components/candidate/candidate-profile-view.tsx`
+
+## 31 Dec 2026 — Live Render Verification, Dependency Audit Fix & Smoke Check Hardening
+**Done when:** Live Render deployment verified (routes, HTTP security headers, `/api/v1/jobs/`), production `postcss` advisories resolved with zero vulnerabilities, and lint/types/tests/both builds pass.
+
+- **Done:**
+  - Verified `pnpm audit --prod` advisories (4 findings: 2 high, 2 moderate, all `.>next>postcss <= 8.5.22`, patched in `>= 8.5.23`)
+  - Added [`pnpm-workspace.yaml`](./pnpm-workspace.yaml) overriding `next>postcss` to `^8.5.35` (and `allowBuilds: { esbuild: true }` for pnpm v10.26+/v12; note Next.js 15 latest `15.5.31` still pins `postcss@8.4.31`) and updated `pnpm-lock.yaml` — `pnpm audit --prod` now reports **No known vulnerabilities found**
+  - Enhanced [`scripts/smoke-check.mjs`](./scripts/smoke-check.mjs) to include `/portal/login/` and an optional `--stage-b` mode checking HTTP security headers (`x-powered-by` absent, `x-content-type-options`, `x-frame-options`, `referrer-policy`, `strict-transport-security`, `content-security-policy`) and `GET /api/v1/jobs/` (`{ items: [] }`, zero non-open jobs)
+  - Verified live on `https://recruitment-platform-rapl.onrender.com`: **8/8 routes HTTP 200**, **6/6 security header checks passed**, and **`/api/v1/jobs/` returned 5 open jobs (0 non-open)**
+  - Verified locally: `pnpm run lint` (0 errors/warnings), `pnpm exec tsc --noEmit` (0 errors), `pnpm test` (**12/12 files, 58/58 tests**), Stage B server build (**55/55 static pages + 10 API routes**), and Stage A static export (**48/48 static pages**)
+- **Still pending (manual / stakeholder):**
+  - Enable **Leaked Password Protection** (confirmed disabled via Supabase security advisor) and **MFA (TOTP)** for `admin`/`lead` recruiters in Supabase Auth
+  - Configure optional Render env vars (`RESEND_API_KEY`, `SMTP_FROM`, `SHORTLIST_ALERT_EMAIL`, `LLM_API_KEY`)
+  - Playwright E2E suite, `k6` baseline run (`tests/load/baseline.k6.js`), monthly Supabase backup/restore drill, and stakeholder sign-off items in `docs/stage-b-scope.md` / `docs/prd.md`
