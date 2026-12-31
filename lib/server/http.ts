@@ -66,6 +66,20 @@ export function apiJson(data: unknown, status = 200): Response {
   });
 }
 
+export function apiCachedJson(
+  data: unknown,
+  status: number,
+  options: { cacheControl: string; cacheStatus: "HIT" | "MISS" },
+): Response {
+  return Response.json(data, {
+    status,
+    headers: {
+      "Cache-Control": options.cacheControl,
+      "X-Cache": options.cacheStatus,
+    },
+  });
+}
+
 export function apiError(error: string, code: string, status: number): Response {
   const body: ApiErrorBody = { error, code };
   return apiJson(body, status);

@@ -31,9 +31,11 @@ import {
   clearLiveSession,
   ensureFreshAccessToken,
   getNextRefreshDelayMs,
+  getStoredRoleHint,
   isExpiredAuthError,
   LIVE_TOKEN_KEY,
   parseSupabaseAuthHash,
+  setStoredRoleHint,
   storeLiveSession,
 } from "@/lib/data/supabase/auth";
 import {
@@ -298,6 +300,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       setLiveMyApplications(loaded.myApplications);
       setLiveMeta(loaded.meta);
       setLiveUserEmail(loaded.userEmail);
+      setStoredRoleHint(loaded.meta.currentRecruiterId ? "recruiter" : "candidate");
       if (!loaded.meta.currentRecruiterId) {
         setRoleState("candidate");
       }
@@ -323,14 +326,18 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
       setLiveError(null);
       try {
-        const loaded = await fetchLiveDatabase(token);
+        const loaded = await fetchLiveDatabase(token, {
+          roleHint: getStoredRoleHint(),
+        });
         applyLoadedLiveData(loaded);
       } catch (err) {
         if (isExpiredAuthError(err)) {
           const retryToken = await ensureFreshAccessToken({ force: true });
           if (retryToken) {
             try {
-              const loaded = await fetchLiveDatabase(retryToken);
+              const loaded = await fetchLiveDatabase(retryToken, {
+                roleHint: getStoredRoleHint(),
+              });
               applyLoadedLiveData(loaded);
               return;
             } catch (retryErr) {

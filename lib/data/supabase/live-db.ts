@@ -58,19 +58,26 @@ export interface LiveLoadResult {
   userEmail: string;
 }
 
-function getHeaders(accessToken?: string, extra?: Record<string, string>) {
+function getHeaders(
+  accessToken?: string,
+  extra?: Record<string, string>,
+  includeContentType = true,
+) {
   const res = getSupabaseConfig();
   if (!res.ok) {
     throw new Error(`Supabase config missing: ${res.missing.join(", ")}`);
   }
+  const headers: Record<string, string> = {
+    apikey: res.config.anonKey,
+    Authorization: `Bearer ${accessToken ?? res.config.anonKey}`,
+    ...extra,
+  };
+  if (includeContentType) {
+    headers["Content-Type"] = "application/json";
+  }
   return {
     baseUrl: res.config.url,
-    headers: {
-      "Content-Type": "application/json",
-      apikey: res.config.anonKey,
-      Authorization: `Bearer ${accessToken ?? res.config.anonKey}`,
-      ...extra,
-    },
+    headers,
   };
 }
 
@@ -86,7 +93,7 @@ export async function parseSupabaseResponseBody<T>(res: Response): Promise<T> {
 }
 
 async function sbGet<T>(path: string, accessToken: string): Promise<T> {
-  const { baseUrl, headers } = getHeaders(accessToken);
+  const { baseUrl, headers } = getHeaders(accessToken, undefined, false);
   const res = await fetch(`${baseUrl}/rest/v1/${path}`, {
     headers,
     cache: "no-store",
@@ -143,7 +150,11 @@ async function sbDelete<T = void>(
   accessToken: string,
   prefer = "return=minimal",
 ): Promise<T> {
-  const { baseUrl, headers } = getHeaders(accessToken, { Prefer: prefer });
+  const { baseUrl, headers } = getHeaders(
+    accessToken,
+    { Prefer: prefer },
+    false,
+  );
   const res = await fetch(`${baseUrl}/rest/v1/${path}`, {
     method: "DELETE",
     headers,
@@ -281,40 +292,115 @@ interface DbNotification {
 
 export async function fetchLiveDatabase(
   accessToken: string,
+  options?: { roleHint?: "recruiter" | "candidate" | null },
 ): Promise<LiveLoadResult> {
-  const user = await getAuthenticatedUser(accessToken);
-  if (!user) {
-    throw new Error("Session expired. Please sign in again.");
-  }
+  let user: Awaited<ReturnType<typeof getAuthenticatedUser>>;
+  let rawRecruiters: DbRecruiter[];
+  let rawClients: DbClient[] = [];
+  let rawJobs: DbJob[] = [];
+  let rawCandidates: DbCandidate[];
+  let rawResumes: DbParsedResume[];
+  let rawApplications: DbApplication[];
+  let rawHistory: DbStageHistory[] = [];
+  let rawNotes: DbNote[] = [];
+  let rawShortlists: DbShortlist[] = [];
+  let rawShortlistItems: DbShortlistItem[] = [];
+  let rawNotifications: DbNotification[];
+  let prefetchedMyApps: MyApplicationItem[] | null = null;
 
-  const [
-    rawRecruiters,
-    rawClients,
-    rawJobs,
-    rawCandidates,
-    rawResumes,
-    rawApplications,
-    rawHistory,
-    rawNotes,
-    rawShortlists,
-    rawShortlistItems,
-    rawNotifications,
-  ] = await Promise.all([
-    sbGet<DbRecruiter[]>("recruiters?order=created_at.asc", accessToken),
-    sbGet<DbClient[]>("clients?order=created_at.asc", accessToken),
-    sbGet<DbJob[]>("jobs?order=created_at.asc", accessToken),
-    sbGet<DbCandidate[]>("candidates?order=created_at.desc", accessToken),
-    sbGet<DbParsedResume[]>("parsed_resumes?order=uploaded_at.desc", accessToken),
-    sbGet<DbApplication[]>("applications?order=created_at.desc", accessToken),
-    sbGet<DbStageHistory[]>("stage_history?order=at.desc", accessToken),
-    sbGet<DbNote[]>("notes?order=at.desc", accessToken),
-    sbGet<DbShortlist[]>("shortlists?order=created_at.desc", accessToken),
-    sbGet<DbShortlistItem[]>("shortlist_items", accessToken),
-    sbGet<DbNotification[]>(
-      "notifications?order=created_at.desc&limit=30",
-      accessToken,
-    ),
-  ]);
+  if (options?.roleHint === "candidate") {
+    // Candidates skip 6 recruiter-only tables (+ 6 CORS preflights) while
+    // running auth verification in parallel in a single roundtrip.
+    [
+      user,
+      rawRecruiters,
+      rawCandidates,
+      rawResumes,
+      rawApplications,
+      rawNotifications,
+      prefetchedMyApps,
+    ] = await Promise.all([
+      getAuthenticatedUser(accessToken),
+      sbGet<DbRecruiter[]>("recruiters?order=created_at.asc", accessToken),
+      sbGet<DbCandidate[]>("candidates?order=created_at.desc", accessToken),
+      sbGet<DbParsedResume[]>(
+        "parsed_resumes?order=uploaded_at.desc",
+        accessToken,
+      ),
+      sbGet<DbApplication[]>("applications?order=created_at.desc", accessToken),
+      sbGet<DbNotification[]>(
+        "notifications?order=created_at.desc&limit=30",
+        accessToken,
+      ),
+      fetchMyApplicationsLive(accessToken).catch(() => []),
+    ]);
+
+    if (!user) {
+      throw new Error("Session expired. Please sign in again.");
+    }
+    const authenticatedUserId = user.id;
+
+    // Safety net: if a cached hint is stale and the user is actually a recruiter,
+    // immediately hydrate the remaining recruiter tables.
+    if (rawRecruiters.some((r) => r.auth_user_id === authenticatedUserId)) {
+      [
+        rawClients,
+        rawJobs,
+        rawHistory,
+        rawNotes,
+        rawShortlists,
+        rawShortlistItems,
+      ] = await Promise.all([
+        sbGet<DbClient[]>("clients?order=created_at.asc", accessToken),
+        sbGet<DbJob[]>("jobs?order=created_at.asc", accessToken),
+        sbGet<DbStageHistory[]>("stage_history?order=at.desc", accessToken),
+        sbGet<DbNote[]>("notes?order=at.desc", accessToken),
+        sbGet<DbShortlist[]>("shortlists?order=created_at.desc", accessToken),
+        sbGet<DbShortlistItem[]>("shortlist_items", accessToken),
+      ]);
+      prefetchedMyApps = null;
+    }
+  } else {
+    // Run GoTrue /auth/v1/user verification in parallel with PostgREST fetches
+    // to eliminate a serial roundtrip on every hard page load and refresh.
+    [
+      user,
+      rawRecruiters,
+      rawClients,
+      rawJobs,
+      rawCandidates,
+      rawResumes,
+      rawApplications,
+      rawHistory,
+      rawNotes,
+      rawShortlists,
+      rawShortlistItems,
+      rawNotifications,
+    ] = await Promise.all([
+      getAuthenticatedUser(accessToken),
+      sbGet<DbRecruiter[]>("recruiters?order=created_at.asc", accessToken),
+      sbGet<DbClient[]>("clients?order=created_at.asc", accessToken),
+      sbGet<DbJob[]>("jobs?order=created_at.asc", accessToken),
+      sbGet<DbCandidate[]>("candidates?order=created_at.desc", accessToken),
+      sbGet<DbParsedResume[]>(
+        "parsed_resumes?order=uploaded_at.desc",
+        accessToken,
+      ),
+      sbGet<DbApplication[]>("applications?order=created_at.desc", accessToken),
+      sbGet<DbStageHistory[]>("stage_history?order=at.desc", accessToken),
+      sbGet<DbNote[]>("notes?order=at.desc", accessToken),
+      sbGet<DbShortlist[]>("shortlists?order=created_at.desc", accessToken),
+      sbGet<DbShortlistItem[]>("shortlist_items", accessToken),
+      sbGet<DbNotification[]>(
+        "notifications?order=created_at.desc&limit=30",
+        accessToken,
+      ),
+    ]);
+
+    if (!user) {
+      throw new Error("Session expired. Please sign in again.");
+    }
+  }
 
   const currentRec = rawRecruiters.find((r) => r.auth_user_id === user.id);
   const agencyId =
@@ -475,7 +561,8 @@ export async function fetchLiveDatabase(
 
   const myApplications = currentRec
     ? []
-    : await fetchMyApplicationsLive(accessToken).catch(() => []);
+    : (prefetchedMyApps ??
+        (await fetchMyApplicationsLive(accessToken).catch(() => [])));
 
   return {
     db: { recruiters, clients, jobs, candidates, applications, shortlists },

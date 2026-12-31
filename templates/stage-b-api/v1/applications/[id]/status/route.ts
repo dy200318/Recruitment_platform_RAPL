@@ -8,6 +8,7 @@ import {
   mapStageMoveStatusToCode,
   parseJsonObject,
 } from "@/lib/server/http";
+import { invalidatePublicJobsCache } from "@/lib/server/public-jobs-cache";
 
 export async function PATCH(
   req: NextRequest,
@@ -64,6 +65,10 @@ export async function PATCH(
       mapStageMoveStatusToCode(result.status),
       result.status,
     );
+  }
+
+  if (toStage === "joined" || fromStage === "joined") {
+    invalidatePublicJobsCache();
   }
 
   return apiJson(result.data, 200);

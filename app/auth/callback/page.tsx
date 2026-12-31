@@ -9,6 +9,7 @@ import {
   getAuthenticatedUser,
   getRecruiterByAuthToken,
   parseSupabaseAuthHash,
+  setStoredRoleHint,
   storeLiveSession,
 } from "@/lib/data/supabase/auth";
 import { ensureCandidateProfileLive } from "@/lib/data/supabase/live-db";
@@ -64,6 +65,7 @@ export default function AuthCallbackPage() {
           refreshToken: parsedHash.refreshToken,
           expiresAt: parsedHash.expiresAt,
         });
+        setStoredRoleHint(recruiter ? "recruiter" : "candidate");
 
         // Self-onboard candidates automatically (creates/claims candidates row + consent_records)
         if (!recruiter) {

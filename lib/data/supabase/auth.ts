@@ -7,6 +7,7 @@ import { getSupabaseConfig } from "./env";
 export const LIVE_TOKEN_KEY = "ra_sb_access_token";
 export const LIVE_REFRESH_TOKEN_KEY = "ra_sb_refresh_token";
 export const LIVE_EXPIRES_AT_KEY = "ra_sb_expires_at";
+export const LIVE_ROLE_HINT_KEY = "ra_sb_role_hint";
 
 const DEFAULT_REFRESH_BUFFER_SECONDS = 120;
 
@@ -113,11 +114,23 @@ export function storeLiveSession(session: {
   }
 }
 
+export function getStoredRoleHint(): "recruiter" | "candidate" | null {
+  if (typeof window === "undefined") return null;
+  const raw = window.localStorage.getItem(LIVE_ROLE_HINT_KEY);
+  return raw === "recruiter" || raw === "candidate" ? raw : null;
+}
+
+export function setStoredRoleHint(role: "recruiter" | "candidate"): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(LIVE_ROLE_HINT_KEY, role);
+}
+
 export function clearLiveSession(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(LIVE_TOKEN_KEY);
   window.localStorage.removeItem(LIVE_REFRESH_TOKEN_KEY);
   window.localStorage.removeItem(LIVE_EXPIRES_AT_KEY);
+  window.localStorage.removeItem(LIVE_ROLE_HINT_KEY);
 }
 
 export function isTokenExpiringSoon(
