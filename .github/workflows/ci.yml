@@ -55,3 +55,9 @@ jobs:
           DATA_SOURCE: mock
           NEXT_PUBLIC_DATA_SOURCE: mock
         run: pnpm run build
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Playwright E2E tests (Stage A)
+        run: pnpm run test:e2e

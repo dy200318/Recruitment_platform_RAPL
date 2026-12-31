@@ -231,7 +231,13 @@
   - Enhanced [`scripts/smoke-check.mjs`](./scripts/smoke-check.mjs) to include `/portal/login/` and an optional `--stage-b` mode checking HTTP security headers (`x-powered-by` absent, `x-content-type-options`, `x-frame-options`, `referrer-policy`, `strict-transport-security`, `content-security-policy`) and `GET /api/v1/jobs/` (`{ items: [] }`, zero non-open jobs)
   - Verified live on `https://recruitment-platform-rapl.onrender.com`: **8/8 routes HTTP 200**, **6/6 security header checks passed**, and **`/api/v1/jobs/` returned 5 open jobs (0 non-open)**
   - Verified locally: `pnpm run lint` (0 errors/warnings), `pnpm exec tsc --noEmit` (0 errors), `pnpm test` (**12/12 files, 58/58 tests**), Stage B server build (**55/55 static pages + 10 API routes**), and Stage A static export (**48/48 static pages**)
+  - Committed and pushed as `69c84f1` (`main`)
+- **Playwright E2E Suite Added (Stage A):**
+  - Installed `@playwright/test` (`1.66.1`) and ignored `/test-results/`, `/playwright-report/`, `/blob-report/` in `.gitignore`
+  - Added zero-dependency static server [`scripts/serve-out.mjs`](./scripts/serve-out.mjs), [`scripts/run-e2e.mjs`](./scripts/run-e2e.mjs) (direct Node spawn/teardown avoiding Windows Playwright `webServer` hang), and [`playwright.config.ts`](./playwright.config.ts) (auto-uses system Chrome locally on Windows; bundled Chromium in CI)
+  - Added [`tests/e2e/core-flows.spec.ts`](./tests/e2e/core-flows.spec.ts) covering 6 Stage A flows: dashboard → pipeline navigation, blocked/valid stage transitions (`Neha Jose`), client shortlist view toggle + submit, candidate portal consent/file-validation/profile save, `/jobs` + `/candidates` + `/admin` deletion request queue, and mobile (`390×844`) zero horizontal overflow — **6/6 passed (8.4s, exit 0)**
+  - Added `test:e2e` script in `package.json` and wired Playwright Chromium E2E into [`.github/workflows/ci.yml`](./.github/workflows/ci.yml)
 - **Still pending (manual / stakeholder):**
   - Enable **Leaked Password Protection** (confirmed disabled via Supabase security advisor) and **MFA (TOTP)** for `admin`/`lead` recruiters in Supabase Auth
   - Configure optional Render env vars (`RESEND_API_KEY`, `SMTP_FROM`, `SHORTLIST_ALERT_EMAIL`, `LLM_API_KEY`)
-  - Playwright E2E suite, `k6` baseline run (`tests/load/baseline.k6.js`), monthly Supabase backup/restore drill, and stakeholder sign-off items in `docs/stage-b-scope.md` / `docs/prd.md`
+  - `k6` baseline run (`tests/load/baseline.k6.js`), monthly Supabase backup/restore drill, and stakeholder sign-off items in `docs/stage-b-scope.md` / `docs/prd.md`
