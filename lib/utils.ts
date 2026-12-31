@@ -64,6 +64,17 @@ export function getInitials(name: string): string {
     .join("");
 }
 
+export function hasUploadedResume(parsedResume: {
+  storagePath?: string;
+  fileName?: string;
+}): boolean {
+  const name = (parsedResume.fileName ?? "").trim().toLowerCase();
+  return (
+    Boolean(parsedResume.storagePath) ||
+    (name.length > 0 && name !== "no resume uploaded")
+  );
+}
+
 export function buildWhatsAppLink(phone: string, message?: string): string {
   const digits = phone.replace(/[^\d]/g, "");
   const base = `https://wa.me/${digits}`;

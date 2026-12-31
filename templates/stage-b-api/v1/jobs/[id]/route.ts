@@ -3,10 +3,9 @@ import { getOpenJobBySlugRemote } from "@/lib/data/supabase";
 import { apiCachedJson, apiError } from "@/lib/server/http";
 import {
   buildPublicJobDetailCacheKey,
-  getCachedPublicJobResponse,
+  getOrLoadPublicJobResponse,
   PUBLIC_JOBS_LIST_TTL_MS,
   PUBLIC_JOBS_NOT_FOUND_TTL_MS,
-  setCachedPublicJobResponse,
 } from "@/lib/server/public-jobs-cache";
 
 const DETAIL_CACHE_CONTROL =
@@ -24,34 +23,27 @@ export async function GET(
   }
 
   const cacheKey = buildPublicJobDetailCacheKey(slug);
-  const cached = getCachedPublicJobResponse(cacheKey);
-  if (cached) {
-    return apiCachedJson(cached.body, cached.status, {
-      cacheControl:
-        cached.status === 404 ? NOT_FOUND_CACHE_CONTROL : DETAIL_CACHE_CONTROL,
-      cacheStatus: "HIT",
-    });
-  }
 
   try {
-    const match = await getOpenJobBySlugRemote(slug);
-    if (!match) {
-      const notFoundBody = { error: "Open job not found.", code: "NOT_FOUND" };
-      setCachedPublicJobResponse(
-        cacheKey,
-        404,
-        notFoundBody,
-        PUBLIC_JOBS_NOT_FOUND_TTL_MS,
-      );
-      return apiCachedJson(notFoundBody, 404, {
-        cacheControl: NOT_FOUND_CACHE_CONTROL,
-        cacheStatus: "MISS",
-      });
-    }
-    setCachedPublicJobResponse(cacheKey, 200, match, PUBLIC_JOBS_LIST_TTL_MS);
-    return apiCachedJson(match, 200, {
-      cacheControl: DETAIL_CACHE_CONTROL,
-      cacheStatus: "MISS",
+    const result = await getOrLoadPublicJobResponse(cacheKey, async () => {
+      const match = await getOpenJobBySlugRemote(slug);
+      if (!match) {
+        return {
+          status: 404,
+          body: { error: "Open job not found.", code: "NOT_FOUND" },
+          ttlMs: PUBLIC_JOBS_NOT_FOUND_TTL_MS,
+        };
+      }
+      return {
+        status: 200,
+        body: match,
+        ttlMs: PUBLIC_JOBS_LIST_TTL_MS,
+      };
+    });
+    return apiCachedJson(result.body, result.status, {
+      cacheControl:
+        result.status === 404 ? NOT_FOUND_CACHE_CONTROL : DETAIL_CACHE_CONTROL,
+      cacheStatus: result.cacheStatus,
     });
   } catch (err) {
     return apiError(

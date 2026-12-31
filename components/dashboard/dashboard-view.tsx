@@ -41,7 +41,7 @@ import {
   pickPrimarySearchKeyword,
 } from "@/lib/rules/job-insights";
 import { useDemoStore } from "@/lib/store/demo-store";
-import { cn, formatShortDate } from "@/lib/utils";
+import { cn, formatShortDate, hasUploadedResume } from "@/lib/utils";
 import { AddJobModal } from "./add-job-modal";
 import { StatCard } from "./stat-card";
 import { StageSummaryBar } from "./stage-summary-bar";
@@ -100,7 +100,10 @@ export function DashboardView() {
     : "Asha";
 
   const unconfirmedResumesCount = useMemo(
-    () => db.candidates.filter((c) => !c.parsedResume.confirmed).length,
+    () =>
+      db.candidates.filter(
+        (c) => !c.parsedResume.confirmed && hasUploadedResume(c.parsedResume),
+      ).length,
     [db.candidates],
   );
 

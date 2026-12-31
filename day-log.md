@@ -331,3 +331,19 @@
   - Added non-security UX hint `ra_sb_role_hint` in [`lib/data/supabase/auth.ts`](./lib/data/supabase/auth.ts) (set in [`app/auth/callback/page.tsx`](./app/auth/callback/page.tsx) & [`lib/store/demo-store.tsx`](./lib/store/demo-store.tsx), cleared on `clearLiveSession()`): candidate loads skip 6 recruiter-only tables (+ 6 CORS preflights) while keeping an automatic fallback if a cached hint is stale and the user is actually a recruiter
   - Added [`tests/phase21-performance.test.ts`](./tests/phase21-performance.test.ts) (6 tests)
   - **Verified locally (uncommitted):** `pnpm run lint` (exit 0), `pnpm exec tsc --noEmit` (exit 0), `pnpm test` (**17/17 files, 93/93 tests**), Stage B build (**58/58 static pages + 14 API routes**), Stage A export (**49/49 static pages**), and `pnpm run test:e2e` (**6/6 passed in 14.1s**)
+  - Committed, pushed, and deployed as `9c50d66` (`main`): **16/16** smoke checks passed; live `/api/v1/jobs/` TTFB dropped `1,400–1,609 ms → 451 ms` (`x-cache=HIT`), `/api/v1/jobs/job-java-dev/` `1,603 → 306 ms` (**5.2×**), `/api/v1/jobs/job-nursing-de/` `404` `1,399 → 266 ms` (**5.3×**); private `/api/v1/applications/me/` remained `no-store`; Supabase Auth TOTP MFA capability enabled (enforcement UI / `aal2` check deferred post-pilot)
+
+## 31 Dec 2026 — High-Volume Stress Test & Phase 22 Fixes
+- **Stress dataset seeded on `duetwiflvuanturnegxt` (`15 MB` total DB size):** `20` jobs (`19` open), `625` candidates (`@stress-seed.test`), `829` applications, `2,910` `stage_history` rows, `203` notes, `75` scheduled interviews, `49` `outbox_events` (`stress-seed:`)
+- **Live stress test results (`0` console errors, `0` HTTP `>= 400`, `70/70` concurrent HTTP OK):**
+  - Caught PostgREST `1,000`-row silent truncation on `stage_history` (`0-999/*` of `2,910` rows)
+  - Caught cold-cache stampede on `/api/v1/jobs/*` (`10` concurrent requests → `8–10` misses, `p95 = 2,390 ms`)
+  - Caught `/dashboard/` banner miscount (`"625 parsed resumes awaiting human confirmation"` with only `1` uploaded resume)
+  - Logged for follow-up (deferred): `get_job_dashboard_page` `matchedDbCount` `O(jobs × candidates × skills)` `ILIKE` scan (`58.8 ms` / `1,431` buffers at `625` candidates), `/admin/` `Select candidate` `625`-option DOM size, and `list_open_jobs` `1,220` buffer hits
+  - Verified optimistic-lock conflict handling and `stage_history` immutability (`PASSED` in `BEGIN ... ROLLBACK`)
+- **Phase 22 fixes done (held locally — not committed/pushed/deployed):**
+  - Added `sbGetAll()` HTTP `Range` pagination helper (`pageSize = 1000`, `maxPages = 20`) with deterministic `,id.desc` tie-breakers in [`lib/data/supabase/live-db.ts`](./lib/data/supabase/live-db.ts) for `candidates`, `parsed_resumes`, `applications`, `stage_history`, `notes`, `shortlists`, and `shortlist_items`
+  - Added single-flight promise coalescing + invalidation epoch in [`lib/server/public-jobs-cache.ts`](./lib/server/public-jobs-cache.ts) and wired into [`templates/stage-b-api/v1/jobs/route.ts`](./templates/stage-b-api/v1/jobs/route.ts) and [`templates/stage-b-api/v1/jobs/[id]/route.ts`](./templates/stage-b-api/v1/jobs/%5Bid%5D/route.ts)
+  - Added shared `hasUploadedResume()` helper in [`lib/utils.ts`](./lib/utils.ts), fixed `/dashboard/` unconfirmed-resumes counter in [`components/dashboard/dashboard-view.tsx`](./components/dashboard/dashboard-view.tsx), and reused it in [`components/candidate/candidate-profile-view.tsx`](./components/candidate/candidate-profile-view.tsx)
+  - Added [`tests/phase22-stress-fixes.test.ts`](./tests/phase22-stress-fixes.test.ts) (5 tests)
+  - **Verified locally (uncommitted):** `pnpm run lint` (exit 0), `pnpm exec tsc --noEmit` (exit 0), `pnpm test` (**18/18 files, 98/98 tests**), Stage B build (**58/58 static pages + 14 API routes**), Stage A export (**49/49 static pages**), and `pnpm run test:e2e` (**6/6 passed in 13.4s**)

@@ -3,9 +3,8 @@ import { listOpenJobsRemote } from "@/lib/data/supabase";
 import { apiCachedJson, apiError } from "@/lib/server/http";
 import {
   buildPublicJobsListCacheKey,
-  getCachedPublicJobResponse,
+  getOrLoadPublicJobResponse,
   PUBLIC_JOBS_LIST_TTL_MS,
-  setCachedPublicJobResponse,
 } from "@/lib/server/public-jobs-cache";
 
 const LIST_CACHE_CONTROL =
@@ -28,26 +27,23 @@ export async function GET(req: NextRequest) {
     limit,
   });
 
-  const cached = getCachedPublicJobResponse(cacheKey);
-  if (cached) {
-    return apiCachedJson(cached.body, cached.status, {
-      cacheControl: LIST_CACHE_CONTROL,
-      cacheStatus: "HIT",
-    });
-  }
-
   try {
-    const items = await listOpenJobsRemote({
-      query,
-      location,
-      category,
-      limit,
+    const result = await getOrLoadPublicJobResponse(cacheKey, async () => {
+      const items = await listOpenJobsRemote({
+        query,
+        location,
+        category,
+        limit,
+      });
+      return {
+        status: 200,
+        body: { items, nextCursor: null },
+        ttlMs: PUBLIC_JOBS_LIST_TTL_MS,
+      };
     });
-    const payload = { items, nextCursor: null };
-    setCachedPublicJobResponse(cacheKey, 200, payload, PUBLIC_JOBS_LIST_TTL_MS);
-    return apiCachedJson(payload, 200, {
+    return apiCachedJson(result.body, result.status, {
       cacheControl: LIST_CACHE_CONTROL,
-      cacheStatus: "MISS",
+      cacheStatus: result.cacheStatus,
     });
   } catch (err) {
     return apiError(

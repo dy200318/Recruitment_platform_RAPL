@@ -105,6 +105,39 @@ async function sbGet<T>(path: string, accessToken: string): Promise<T> {
   return parseSupabaseResponseBody<T>(res);
 }
 
+export async function sbGetAll<T>(
+  path: string,
+  accessToken: string,
+  pageSize = 1000,
+  maxPages = 20,
+): Promise<T[]> {
+  const { baseUrl, headers } = getHeaders(accessToken, undefined, false);
+  const rows: T[] = [];
+
+  for (let page = 0; page < maxPages; page++) {
+    const start = page * pageSize;
+    const end = start + pageSize - 1;
+    const res = await fetch(`${baseUrl}/rest/v1/${path}`, {
+      headers: {
+        ...headers,
+        Range: `${start}-${end}`,
+        "Range-Unit": "items",
+      },
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(`Supabase GET ${path} failed (${res.status}): ${body}`);
+    }
+    const chunk = await parseSupabaseResponseBody<T[]>(res);
+    if (!Array.isArray(chunk) || chunk.length === 0) break;
+    rows.push(...chunk);
+    if (chunk.length < pageSize) break;
+  }
+
+  return rows;
+}
+
 async function sbPost<T>(
   path: string,
   payload: unknown,
@@ -322,12 +355,12 @@ export async function fetchLiveDatabase(
     ] = await Promise.all([
       getAuthenticatedUser(accessToken),
       sbGet<DbRecruiter[]>("recruiters?order=created_at.asc", accessToken),
-      sbGet<DbCandidate[]>("candidates?order=created_at.desc", accessToken),
-      sbGet<DbParsedResume[]>(
-        "parsed_resumes?order=uploaded_at.desc",
+      sbGetAll<DbCandidate>("candidates?order=created_at.desc,id.desc", accessToken),
+      sbGetAll<DbParsedResume>(
+        "parsed_resumes?order=uploaded_at.desc,id.desc",
         accessToken,
       ),
-      sbGet<DbApplication[]>("applications?order=created_at.desc", accessToken),
+      sbGetAll<DbApplication>("applications?order=created_at.desc,id.desc", accessToken),
       sbGet<DbNotification[]>(
         "notifications?order=created_at.desc&limit=30",
         accessToken,
@@ -353,10 +386,13 @@ export async function fetchLiveDatabase(
       ] = await Promise.all([
         sbGet<DbClient[]>("clients?order=created_at.asc", accessToken),
         sbGet<DbJob[]>("jobs?order=created_at.asc", accessToken),
-        sbGet<DbStageHistory[]>("stage_history?order=at.desc", accessToken),
-        sbGet<DbNote[]>("notes?order=at.desc", accessToken),
-        sbGet<DbShortlist[]>("shortlists?order=created_at.desc", accessToken),
-        sbGet<DbShortlistItem[]>("shortlist_items", accessToken),
+        sbGetAll<DbStageHistory>("stage_history?order=at.desc,id.desc", accessToken),
+        sbGetAll<DbNote>("notes?order=at.desc,id.desc", accessToken),
+        sbGetAll<DbShortlist>("shortlists?order=created_at.desc,id.desc", accessToken),
+        sbGetAll<DbShortlistItem>(
+          "shortlist_items?order=shortlist_id.asc,application_id.asc",
+          accessToken,
+        ),
       ]);
       prefetchedMyApps = null;
     }
@@ -381,16 +417,19 @@ export async function fetchLiveDatabase(
       sbGet<DbRecruiter[]>("recruiters?order=created_at.asc", accessToken),
       sbGet<DbClient[]>("clients?order=created_at.asc", accessToken),
       sbGet<DbJob[]>("jobs?order=created_at.asc", accessToken),
-      sbGet<DbCandidate[]>("candidates?order=created_at.desc", accessToken),
-      sbGet<DbParsedResume[]>(
-        "parsed_resumes?order=uploaded_at.desc",
+      sbGetAll<DbCandidate>("candidates?order=created_at.desc,id.desc", accessToken),
+      sbGetAll<DbParsedResume>(
+        "parsed_resumes?order=uploaded_at.desc,id.desc",
         accessToken,
       ),
-      sbGet<DbApplication[]>("applications?order=created_at.desc", accessToken),
-      sbGet<DbStageHistory[]>("stage_history?order=at.desc", accessToken),
-      sbGet<DbNote[]>("notes?order=at.desc", accessToken),
-      sbGet<DbShortlist[]>("shortlists?order=created_at.desc", accessToken),
-      sbGet<DbShortlistItem[]>("shortlist_items", accessToken),
+      sbGetAll<DbApplication>("applications?order=created_at.desc,id.desc", accessToken),
+      sbGetAll<DbStageHistory>("stage_history?order=at.desc,id.desc", accessToken),
+      sbGetAll<DbNote>("notes?order=at.desc,id.desc", accessToken),
+      sbGetAll<DbShortlist>("shortlists?order=created_at.desc,id.desc", accessToken),
+      sbGetAll<DbShortlistItem>(
+        "shortlist_items?order=shortlist_id.asc,application_id.asc",
+        accessToken,
+      ),
       sbGet<DbNotification[]>(
         "notifications?order=created_at.desc&limit=30",
         accessToken,

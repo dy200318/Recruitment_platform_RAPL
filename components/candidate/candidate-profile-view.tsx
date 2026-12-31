@@ -53,6 +53,7 @@ import {
   formatShortDate,
   getCalendarTileParts,
   getInitials,
+  hasUploadedResume,
 } from "@/lib/utils";
 
 const INTERVIEW_SLOTS = [
@@ -801,16 +802,12 @@ export function CandidateProfileView({
             <CardHeader className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 {(() => {
-                  const hasUploadedResume =
-                    Boolean(parsedResume.storagePath) ||
-                    (Boolean(parsedResume.fileName) &&
-                      parsedResume.fileName.trim().toLowerCase() !==
-                        "no resume uploaded");
+                  const uploaded = hasUploadedResume(parsedResume);
                   return (
                     <>
                       <div className="flex flex-wrap items-center gap-2">
                         <CardTitle>Parsed resume</CardTitle>
-                        {!hasUploadedResume ? (
+                        {!uploaded ? (
                           <Badge variant="secondary">Awaiting upload</Badge>
                         ) : parsedResume.confirmed ? (
                           <Badge variant="success">
@@ -825,7 +822,7 @@ export function CandidateProfileView({
                         )}
                       </div>
                       <CardDescription className="mt-1 font-mono text-[11px]">
-                        {hasUploadedResume && parsedResume.uploadedAt
+                        {uploaded && parsedResume.uploadedAt
                           ? `${parsedResume.fileName} • uploaded ${formatShortDate(parsedResume.uploadedAt)}`
                           : parsedResume.fileName}
                       </CardDescription>
@@ -834,11 +831,7 @@ export function CandidateProfileView({
                 })()}
               </div>
 
-              {!parsedResume.confirmed &&
-              (Boolean(parsedResume.storagePath) ||
-                (Boolean(parsedResume.fileName) &&
-                  parsedResume.fileName.trim().toLowerCase() !==
-                    "no resume uploaded")) ? (
+              {!parsedResume.confirmed && hasUploadedResume(parsedResume) ? (
                 <Button
                   variant="accent"
                   size="sm"
